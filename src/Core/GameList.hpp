@@ -59,6 +59,9 @@ bool ParseGameListSectionNames(const char* data, size_t size, const std::string&
 /* Repository-level validation: non-empty, no alias-only sections, no OpenSpy aliases. */
 bool ValidateGameList(const std::vector<GameListSection>& sections);
 
+/* Parses and validates without building the catalogue; used by the update module. */
+bool ValidateGameListText(const char* data, size_t size);
+
 GameListLoadResult LoadGameList(const std::string& path, std::vector<GameListSection>& out);
 GameListLoadResult LoadGameListSection(const std::string& path, const std::string& key,
 	GameListSection& out);

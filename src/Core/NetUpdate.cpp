@@ -3,12 +3,14 @@
 #include "../Net/NetProbeProtocol.hpp"
 #include "../Net/UpdateUrls.hpp"
 #include "../Utils/FileSystem.hpp"
+#include "AutoUpdate.hpp"
 #include "Config.hpp"
 #include "GameDirectory.hpp"
 #include "GameListPanel.hpp"
 #include "Helpers.hpp"
 #include "InputUi.hpp"
 #include "Language.hpp"
+#include "MemoryWarning.hpp"
 
 #include <sys/ppu_thread.h>
 #include <vsh/stdc.hpp>
@@ -22,8 +24,12 @@ static const char* const kNetLibModulePath = "qDNSm_modules/qDNSmNetLib.sprx";
 
 static volatile bool s_Running = false;
 static volatile bool s_ResultReady = false;
+static volatile int s_StartGate = 0;
 static bool s_GamesRequested = false;
+static bool s_Automatic = false;
 static sys_ppu_thread_t s_ThreadId = SYS_PPU_THREAD_ID_INVALID;
+static NetProbeRequest* volatile s_ActiveRequest = nullptr;
+static volatile uint32_t s_StopRequest = 0;
 
 struct UpdateResult
 {
@@ -31,6 +37,8 @@ struct UpdateResult
 	bool gamesRequested;
 	bool gamesOk;
 	bool gamesInvalid;
+	bool cancelled;
+	bool automatic;
 };
 
 static UpdateResult s_Result;
@@ -50,6 +58,8 @@ static UpdateResult FetchUpdate(const std::string& dnsUrl, const std::string& dn
 	request.magic = kNetProbeMagic;
 	request.version = kNetProbeVersion;
 	request.job = kNetProbeJobUpdate;
+	request.stop = s_StopRequest;
+	request.cancelled = 0;
 
 	vsh::strncpy(request.url, dnsUrl.c_str(), sizeof(request.url) - 1);
 	vsh::strncpy(request.outputPath, dnsPath.c_str(), sizeof(request.outputPath) - 1);
@@ -71,10 +81,23 @@ static UpdateResult FetchUpdate(const std::string& dnsUrl, const std::string& dn
 		request.outputPath2[sizeof(request.outputPath2) - 1] = '\0';
 	}
 
+	s_ActiveRequest = &request;
+	__sync_synchronize();
+
+	if (s_StopRequest)
+		request.stop = 1;
+
+	__sync_synchronize();
+
 	sys_prx_id_t id = sysPrxForUser::sys_prx_load_module(modulePath.c_str(), 0, nullptr);
 
 	if (id < 0)
+	{
+		result.cancelled = (request.stop != 0) || (s_StopRequest != 0);
+		s_ActiveRequest = nullptr;
+		__sync_synchronize();
 		return result;
+	}
 
 	int startModuleResult = -1;
 	int start = sysPrxForUser::_sys_prx_start_module(
@@ -90,14 +113,31 @@ static UpdateResult FetchUpdate(const std::string& dnsUrl, const std::string& dn
 		(request.moduleStartSeen != 1) || (request.done != 1) ||
 		(stop != 0) || (unload != 0))
 	{
+		result.cancelled = (request.cancelled == 1) ||
+			((request.stop != 0) && (request.done != 1));
 		return result;
 	}
 
 	result.dnsOk = (request.dnsOk == 1);
 	result.gamesOk = (request.gamesOk == 1);
 	result.gamesInvalid = (request.gamesInvalid == 1);
+	result.cancelled = (request.cancelled == 1);
 
 	return result;
+}
+
+void CancelNetUpdate()
+{
+	s_StopRequest = 1;
+	__sync_synchronize();
+
+	NetProbeRequest* request = s_ActiveRequest;
+
+	if (request != nullptr)
+	{
+		request->stop = 1;
+		__sync_synchronize();
+	}
 }
 
 static void NetUpdateThread(uint64_t)
@@ -118,6 +158,10 @@ static void NetUpdateThread(uint64_t)
 	}
 
 	result = FetchUpdate(kDnsListUrl, base + kDnsTempName, gamesUrl, gamesPath);
+	result.automatic = s_Automatic;
+
+	if (!result.cancelled)
+		AutoUpdate_RecordAttempt();
 
 	s_Result = result;
 	__sync_synchronize();
@@ -136,17 +180,26 @@ static void JoinNetUpdateThread()
 		s_ThreadId = SYS_PPU_THREAD_ID_INVALID;
 }
 
-bool StartNetUpdate()
+bool StartNetUpdate(bool automatic)
 {
-	if (s_Running || s_ResultReady)
+	if (GetMemoryWarningLevel() != MemoryWarningLevel::None)
 		return false;
 
-	if (g_InputUi.IsActive())
+	if (!__sync_bool_compare_and_swap(&s_StartGate, 0, 1))
 		return false;
+
+	if (s_Running || s_ResultReady || g_InputUi.IsActive())
+	{
+		s_StartGate = 0;
+		return false;
+	}
 
 	JoinNetUpdateThread();
 
+	s_StopRequest = 0;
+	__sync_synchronize();
 	s_GamesRequested = g_Config.m_Settings.showSupportedGames;
+	s_Automatic = automatic;
 	s_Running = true;
 	s_ResultReady = false;
 
@@ -163,9 +216,11 @@ bool StartNetUpdate()
 	{
 		s_ThreadId = SYS_PPU_THREAD_ID_INVALID;
 		s_Running = false;
+		s_StartGate = 0;
 		return false;
 	}
 
+	s_StartGate = 0;
 	return true;
 }
 
@@ -184,6 +239,12 @@ void PollNetUpdate()
 	UpdateResult result = s_Result;
 	s_Result = UpdateResult{};
 	s_ResultReady = false;
+
+	if (result.cancelled)
+	{
+		JoinNetUpdateThread();
+		return;
+	}
 
 	bool dnsApplied = false;
 	bool gamesApplied = false;
@@ -238,6 +299,9 @@ void PollNetUpdate()
 		sound = vsh::NotifySound::Error;
 	}
 
+	if (result.automatic)
+		message = L"qDNSm: " + message;
+
 	if (icon == vsh::NotifyIcon::BlueVerifiedCheckmark)
 		ShowSuccessNotification(message);
 	else
@@ -248,6 +312,7 @@ void PollNetUpdate()
 
 void StopNetUpdate()
 {
+	CancelNetUpdate();
 	JoinNetUpdateThread();
 
 	s_Running = false;

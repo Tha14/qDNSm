@@ -289,8 +289,8 @@ bool Menu::IsEditPressed()
 void Menu::OnOpen()
 {
    m_StateOpened = true;
-   m_StringOptionHeld = false;
-   m_StringOptionNextRepeat = 0;
+   m_StringLeftHeld = false;
+   m_StringRightHeld = false;
    m_LanguageUnloaded = false;
    Language_LoadAll();
    m_MemoryWarningLevel = GetMemoryWarningLevel();
@@ -1218,44 +1218,29 @@ Menu& Menu::Strings(const std::vector<std::wstring>& items, int& index)
 {
     int min = 0;
     int max = static_cast<int>(items.size()) - 1;
-    const uint64_t repeatDelay = 250;
     const bool leftHeld = g_Input.IsButtonHeld(Input::BUTTON_PAD_LEFT);
     const bool rightHeld = g_Input.IsButtonHeld(Input::BUTTON_PAD_RIGHT);
 
     if (!leftHeld && !rightHeld)
     {
-        m_StringOptionHeld = false;
-        m_StringOptionNextRepeat = 0;
+        m_StringLeftHeld = false;
+        m_StringRightHeld = false;
     }
     else if (IsHovered())
     {
-        const uint64_t timeNow = GetTimeNow();
-        bool step = false;
+        const bool leftPressed = leftHeld && !m_StringLeftHeld;
+        const bool rightPressed = rightHeld && !m_StringRightHeld;
 
-        if (!m_StringOptionHeld)
-        {
-            m_StringOptionHeld = true;
-            m_StringOptionNextRepeat = timeNow + repeatDelay;
-            step = true;
-        }
-        else if (timeNow >= m_StringOptionNextRepeat)
-        {
-            m_StringOptionNextRepeat = timeNow + repeatDelay;
-            step = true;
-        }
+        m_StringLeftHeld = leftHeld;
+        m_StringRightHeld = rightHeld;
 
-        if (step)
+        if (!m_PrintingOptionDisabled)
         {
-            if (leftHeld && !rightHeld && (index > min))
+            if (leftPressed && !rightHeld && (index > min))
                 index--;
-            else if (rightHeld && !leftHeld && (index < max))
+            else if (rightPressed && !leftHeld && (index < max))
                 index++;
         }
-    }
-    else
-    {
-        m_StringOptionHeld = false;
-        m_StringOptionNextRepeat = 0;
     }
 
     if (index > static_cast<int>(items.size()) || index < 0)

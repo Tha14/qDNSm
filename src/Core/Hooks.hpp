@@ -7,3 +7,4 @@
 
 void InstallHooks();
 void RemoveHooks();
+bool IsGameRunning();

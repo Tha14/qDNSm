@@ -116,6 +116,7 @@ scetool.exe -0 SELF -1 TRUE -s FALSE -2 0A -3 1070000052000001 -4 01000002 -5 AP
     <ClInclude Include="TlsFetch.hpp" />
     <ClInclude Include="UpdateJob.hpp" />
     <ClInclude Include="UpdateUrls.hpp" />
+    <ClInclude Include="..\Core\AutoUpdatePolicy.hpp" />
     <None Include="README.md" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />

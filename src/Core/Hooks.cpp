@@ -24,6 +24,12 @@ ImportExportDetour* pafFrameworkBeginHk;
 Detour* cellPadGetDataExtraInternalHk;
 
 static bool s_WasGameRunning = false;
+static volatile int s_GameRunning = 0;
+
+bool IsGameRunning()
+{
+    return s_GameRunning != 0;
+}
 
 void pafFrameworkBeginHook(void* framework, float frameTime)
 {
@@ -34,9 +40,15 @@ void pafFrameworkBeginHook(void* framework, float frameTime)
     const bool gameRunning =
         vsh::GetCooperationMode() != vsh::CooperationMode::XMB;
 
-    if (gameRunning && !s_WasGameRunning && g_Menu.IsOpened())
-        g_Menu.ForceClose();
+    if (gameRunning && !s_WasGameRunning)
+    {
+        CancelNetUpdate();
 
+        if (g_Menu.IsOpened())
+            g_Menu.ForceClose();
+    }
+
+    s_GameRunning = gameRunning ? 1 : 0;
     s_WasGameRunning = gameRunning;
 
     g_Renderer.OnUpdate();

@@ -1,4 +1,5 @@
 #include "UpdateJob.hpp"
+#include "../Core/AutoUpdatePolicy.hpp"
 
 #include "DnsList.hpp"
 #include "NetProbeProtocol.hpp"
@@ -22,6 +23,7 @@ static const char* KEY_SECONDARY_DNS = "SecondaryDNS";
 static const char* KEY_SHOW_NOTIFICATION = "ShowNotification";
 static const char* KEY_AUTO_RECONNECT = "AutoReconnect";
 static const char* KEY_SHOW_SUPPORTED_GAMES = "ShowSupportedGames";
+static const char* KEY_AUTO_UPDATE_DAYS = "AutoUpdateDays";
 static const char* KEY_LANGUAGE = "Language";
 static const char* KEY_MANAGED_FORMAT = "ManagedFormat";
 static const char* KEY_ONLINE_VERSION = "OnlineVersion";
@@ -36,6 +38,7 @@ struct ConfigData
 	bool showNotification{true};
 	bool autoReconnect{true};
 	bool showSupportedGames{true};
+	int autoUpdateDays{};
 	std::string language{"auto"};
 	bool managedFormat{};
 	std::string onlineVersion;
@@ -159,6 +162,25 @@ static void Trim(const char*& text, size_t& length)
 
 	text += start;
 	length = end - start;
+}
+
+static bool RangeToInt(int& out, const char* text, size_t length)
+{
+	if (length == 0)
+		return false;
+
+	int value = 0;
+
+	for (size_t i = 0; i < length; i++)
+	{
+		if ((text[i] < '0') || (text[i] > '9') || (value > 100000))
+			return false;
+
+		value = (value * 10) + (text[i] - '0');
+	}
+
+	out = value;
+	return true;
 }
 
 static bool RangeToBool(const char* text, size_t length)
@@ -352,6 +374,18 @@ static bool ParseConfig(const std::string& content, ConfigData& config)
 				config.autoReconnect = RangeToBool(value, valueLength);
 			else if (RangeEquals(key, keyLength, KEY_SHOW_SUPPORTED_GAMES))
 				config.showSupportedGames = RangeToBool(value, valueLength);
+			else if (RangeEquals(key, keyLength, KEY_AUTO_UPDATE_DAYS))
+			{
+				int days = 0;
+
+				if (!RangeToInt(days, value, valueLength) ||
+					!AutoUpdate_IsIntervalValid(days))
+				{
+					days = 0;
+				}
+
+				config.autoUpdateDays = days;
+			}
 			else if (RangeEquals(key, keyLength, KEY_LANGUAGE))
 				RangeToString(config.language, value, valueLength);
 			else if (RangeEquals(key, keyLength, KEY_MANAGED_FORMAT))
@@ -429,6 +463,10 @@ static std::string SerializeConfig(const ConfigData& config,
 	out += "=";
 	out += config.showSupportedGames ? "1" : "0";
 	out += "\n";
+	out += KEY_AUTO_UPDATE_DAYS;
+	out += "=";
+	AppendUInt(out, config.autoUpdateDays);
+	out += "\n";
 	out += KEY_LANGUAGE;
 	out += "=";
 	out += config.language;
@@ -501,7 +539,8 @@ static void ApplyDns(NetProbeRequest& request)
 	request.dnsOk = 0;
 	request.onlineVersionChanged = 0;
 
-	if (!FetchSucceeded(request.error, request.httpStatus, request.bytes))
+	if (NetProbeStopRequested(&request) ||
+		!FetchSucceeded(request.error, request.httpStatus, request.bytes))
 		return;
 
 	std::string content;
@@ -549,8 +588,11 @@ static void ApplyDns(NetProbeRequest& request)
 		if (output.size() > MAX_CONFIG_FILE)
 			return;
 
-		if (!WriteFileText(request.configPath, output))
+		if (NetProbeStopRequested(&request) ||
+			!WriteFileText(request.configPath, output))
+		{
 			return;
+		}
 	}
 
 	request.dnsOk = 1;
@@ -564,7 +606,8 @@ static void ApplyGames(NetProbeRequest& request)
 	request.gamesChanged = 0;
 	request.gamesInvalid = 0;
 
-	if ((request.url2[0] == '\0') ||
+	if (NetProbeStopRequested(&request) ||
+		(request.url2[0] == '\0') ||
 		!FetchSucceeded(request.error2, request.httpStatus2, request.bytes2))
 	{
 		return;
@@ -575,10 +618,7 @@ static void ApplyGames(NetProbeRequest& request)
 	if (!ReadFileText(request.outputPath2, content, MAX_GAME_FILE))
 		return;
 
-	std::vector<GameListSection> sections;
-
-	if (!ParseGameList(content.empty() ? nullptr : content.data(), content.size(),
-		sections) || !ValidateGameList(sections))
+	if (!ValidateGameListText(content.empty() ? nullptr : content.data(), content.size()))
 	{
 		request.gamesInvalid = 1;
 		return;
@@ -593,7 +633,8 @@ static void ApplyGames(NetProbeRequest& request)
 		return;
 	}
 
-	if (!WriteFileText(request.gamePath, content))
+	if (NetProbeStopRequested(&request) ||
+		!WriteFileText(request.gamePath, content))
 	{
 		if (hadPrevious)
 			WriteFileText(request.gamePath, previous);
@@ -607,8 +648,11 @@ static void ApplyGames(NetProbeRequest& request)
 
 void ApplyUpdateResult(NetProbeRequest& request)
 {
-	ApplyDns(request);
-	ApplyGames(request);
+	if (!NetProbeStopRequested(&request))
+		ApplyDns(request);
+
+	if (!NetProbeStopRequested(&request))
+		ApplyGames(request);
 
 	RemoveFile(request.outputPath);
 

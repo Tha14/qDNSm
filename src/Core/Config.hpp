@@ -15,6 +15,7 @@ struct ConfigSettings
 	bool showNotification{};
 	bool autoReconnect{true};
 	bool showSupportedGames{};
+	int autoUpdateDays{};
 	std::string language{"auto"};
 	bool managedFormat{};
 	std::string onlineVersion;

@@ -6,6 +6,7 @@
 #include "../GameDirectory.hpp"
 #include "../GameListPanel.hpp"
 #include "../NetUpdate.hpp"
+#include "../AutoUpdate.hpp"
 #include "../OpenSpyPatch.hpp"
 #include "../Language.hpp"
 #include "../LanguageCodec.hpp"
@@ -464,6 +465,46 @@ static void ApplyLanguage(int index)
 	}
 }
 
+static std::wstring AutoUpdateLabel(int days)
+{
+	if (days <= 0)
+		return T(TEXT_AUTO_UPDATE_OFF);
+
+	return to_wstring(days) +
+		T((days == 1) ? TEXT_AUTO_UPDATE_DAY : TEXT_AUTO_UPDATE_DAYS);
+}
+
+static void ApplyAutoUpdate(int index)
+{
+	if ((index < 0) || (static_cast<size_t>(index) >= kAutoUpdateDayValueCount))
+		return;
+
+	const int days = kAutoUpdateDayValues[index];
+	const int previous = g_Config.m_Settings.autoUpdateDays;
+
+	if (days == previous)
+		return;
+
+	g_Config.m_Settings.autoUpdateDays = days;
+
+	if (!g_Config.Save())
+	{
+		g_Config.m_Settings.autoUpdateDays = previous;
+		NotifyError(T(TEXT_ERROR_SAVE_AUTO_UPDATE));
+		return;
+	}
+
+	AutoUpdate_SetInterval(days);
+
+	if (!AutoUpdate_ResetBaseline())
+	{
+		g_Config.m_Settings.autoUpdateDays = previous;
+		g_Config.Save();
+		AutoUpdate_SetInterval(previous);
+		NotifyError(T(TEXT_ERROR_SAVE_AUTO_UPDATE));
+	}
+}
+
 void OptionsSubmenu()
 {
 	std::wstring secondary;
@@ -497,6 +538,19 @@ void OptionsSubmenu()
 
 	if (languageIndex != previousLanguage)
 		ApplyLanguage(languageIndex);
+
+	int autoUpdateIndex = AutoUpdate_IndexForDays(g_Config.m_Settings.autoUpdateDays);
+	const int previousAutoUpdateIndex = autoUpdateIndex;
+	std::vector<std::wstring> autoUpdateNames;
+
+	for (size_t i = 0; i < kAutoUpdateDayValueCount; i++)
+		autoUpdateNames.push_back(AutoUpdateLabel(kAutoUpdateDayValues[i]));
+
+	g_Menu.Option(T(TEXT_OPTIONS_AUTO_UPDATE), IsNetUpdateBusy())
+		.Strings(autoUpdateNames, autoUpdateIndex);
+
+	if (autoUpdateIndex != previousAutoUpdateIndex)
+		ApplyAutoUpdate(autoUpdateIndex);
 
 	const bool updateDisabled =
 		vsh::GetCooperationMode() != vsh::CooperationMode::XMB;

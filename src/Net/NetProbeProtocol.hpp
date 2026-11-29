@@ -23,6 +23,9 @@ struct NetProbeRequest
 	volatile uint32_t moduleStopSeen;
 	volatile uint32_t done;
 
+	volatile uint32_t stop;
+	volatile uint32_t cancelled;
+
 	volatile int32_t stage;
 	volatile int32_t error;
 	volatile int32_t tlsError;
@@ -53,7 +56,7 @@ struct NetProbeRequest
 };
 
 static const uint32_t kNetProbeMagic = 0x51444E50;         /* 'QDNP' */
-static const uint32_t kNetProbeVersion = 4;
+static const uint32_t kNetProbeVersion = 5;
 static const uint32_t kNetProbeModuleMagic = 0x4E45544C;   /* 'NETL' */
 
 static const uint32_t kNetProbeJobUpdate = 0;
@@ -82,5 +85,15 @@ enum
 	kNetProbeErrorTlsConfig = 6,
 	kNetProbeErrorTlsHandshake = 7,
 	kNetProbeErrorHttp = 8,
-	kNetProbeErrorFile = 9
+	kNetProbeErrorFile = 9,
+	kNetProbeErrorCancelled = 10
 };
+
+static inline int NetProbeStopRequested(NetProbeRequest* request)
+{
+	if ((request == nullptr) || (request->stop == 0))
+		return 0;
+
+	request->cancelled = 1;
+	return 1;
+}

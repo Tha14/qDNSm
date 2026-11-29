@@ -24,6 +24,7 @@ Works on **CFW** and **PS3HEN**, on CEX, PEX, D-PEX and DEX-mode consoles.
   - [Automatic DNS switching (default, recommended)](#automatic-dns-switching-default-recommended)
   - [Manual Internet Connection toggling (fallback)](#manual-internet-connection-toggling-fallback)
   - [OpenSpy patching](#openspy-patching)
+  - [Updating DNS servers and supported games lists](#updating-dns-servers-and-supported-games-lists)
 - [Building from source](#building-from-source)
 - [LLM disclosure](#llm-disclosure)
 - [Credits](#credits)
@@ -181,6 +182,19 @@ The option reports when no game is running, when the game is not supported, or
 when the patch fails. The **Show supported games** panel and the **Game
 Directory** show the titles known to the patch; search for `OpenSpy` in the
 directory to list them.
+
+### Updating DNS servers and supported games lists
+
+qDNSm can update the DNS server list and the supported games list automatically.
+Set **qDNSm options → Automatic list update** to `Off`, `1 Day`, `2 Days`,
+`5 Days`, or `7 Days`. The default is `Off`, and changing the interval starts a
+fresh wait. The check runs about 15 seconds after qDNSm loads and is skipped
+while a game is active or VSH memory is low. If a game starts during an update,
+the update is cancelled without counting as an attempt. Consoles without a
+usable clock use a 12-load counter instead of a day interval whenever automatic
+updates are enabled. To update immediately instead, select **qDNSm options →
+Update DNS list** and wait for the confirmation notification. Manual updates
+also refuse to start while VSH memory is low.
 
 ---
 

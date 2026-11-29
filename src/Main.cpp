@@ -12,6 +12,7 @@
 #include "Core/Language.hpp"
 #include "Core/LanguageSystem.hpp"
 #include "Core/Network.hpp"   // StartManualDnsWorker
+#include "Core/AutoUpdate.hpp"
 
 #include "Core/NetUpdate.hpp" // StopNetUpdate
 #include "Core/OpenSpyPatch.hpp" // StopOpenSpyPatch
@@ -164,11 +165,12 @@ int module_start(unsigned int args, void* argp)
       /*
        * That is the whole startup.
        *
-       * One worker thread, for one job: making sure the console is set to manual DNS after an apply.
-       * With automatic DNS the service takes its servers from DHCP and ignores what qDNSm just
-       * wrote, which looks identical to qDNSm failing. It is on its own thread because the original
-       * author left that call commented out with the note "Causes XMB to freeze", and nothing on
-       * the XMB's frame loop should be able to freeze the XMB's frame loop.
+       * The manual DNS worker has one job: making sure the console is set to manual DNS after an
+       * apply. With automatic DNS the service takes its servers from DHCP and ignores what qDNSm
+       * just wrote, which looks identical to qDNSm failing. It is on its own thread because the
+       * original author left that call commented out with the note "Causes XMB to freeze", and
+       * nothing on the XMB's frame loop should be able to freeze the XMB's frame loop. The
+       * automatic-update decision thread below only starts the existing update worker when due.
        *
        * Everything else that used to start here is gone: a diagnostic logger that rewrote a 64 KB
        * file on every line, a sampler thread, a netctl/sys_net detour set, a sweep across
@@ -180,6 +182,8 @@ int module_start(unsigned int args, void* argp)
        * Nothing here touches the network stack any more beyond writing settings.
        */
       StartManualDnsWorker();
+      AutoUpdate_SetInterval(g_Config.m_Settings.autoUpdateDays);
+      AutoUpdate_Start();
 
 	  if (g_Config.m_Settings.showNotification)
 	  {
@@ -209,6 +213,7 @@ int module_stop(unsigned int args, void* argp)
        while (g_StartupComplete == 0)
           sys_ppu_thread_yield();
 
+       AutoUpdate_Stop();
        StopNetUpdate();
        StopOpenSpyPatch();
 

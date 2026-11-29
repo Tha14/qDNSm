@@ -233,8 +233,8 @@ private:
    float m_HighlightBarPosY = 0;
 
    uint64_t m_SliderDelay = 60;
-   bool m_StringOptionHeld{};
-   uint64_t m_StringOptionNextRepeat{};
+   bool m_StringLeftHeld{};
+   bool m_StringRightHeld{};
    bool m_LanguageUnloaded{ true };
 
    std::wstring m_DescriptionText;

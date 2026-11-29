@@ -7,6 +7,7 @@
 #include "../LanguageCodec.hpp"
 #include "../LanguageStorage.hpp"
 #include "../MemoryWarningPolicy.hpp"
+#include "../AutoUpdatePolicy.hpp"
 #include "../../OpenSpy/OpenSpyPatchPlan.hpp"
 #include "../../OpenSpy/OpenSpySupportedTitles.hpp"
 #include "../Version.hpp"
@@ -141,6 +142,7 @@ static void TestGameList()
 		"Game=Gran Turismo 6 (EU) (BCES01893)\n";
 
 	Check(ParseGameList(valid, std::char_traits<char>::length(valid), sections), "valid game file parses");
+	Check(ValidateGameListText(valid, std::char_traits<char>::length(valid)), "streaming validator accepts valid catalogue");
 	Check(sections.size() == 2, "two sections");
 	Check(sections[0].games.size() == 3, "duplicate games preserved");
 	Check(sections[0].aliases.size() == 2, "aliases parsed");
@@ -170,6 +172,7 @@ static void TestGameList()
 	Check((sections.size() == 1) && (sections[0].key == kOpenSpyGameListKey), "OpenSpy section key parsed");
 	Check(FindGameListSection(sections, kOpenSpyGameListKey) != nullptr, "OpenSpy section found");
 	Check(ValidateGameList(sections), "OpenSpy section validates");
+	Check(ValidateGameListText(openSpy, std::char_traits<char>::length(openSpy)), "streaming validator accepts OpenSpy section");
 
 	const char* openSpyAliases =
 		"[OpenSpy]\n"
@@ -177,25 +180,31 @@ static void TestGameList()
 		"Game=50 Cent: Blood on the Sand\n";
 	Check(ParseGameList(openSpyAliases, std::char_traits<char>::length(openSpyAliases), sections), "OpenSpy aliases tolerated by runtime parser");
 	Check(!ValidateGameList(sections), "OpenSpy aliases rejected by validator");
+	Check(!ValidateGameListText(openSpyAliases, std::char_traits<char>::length(openSpyAliases)), "streaming validator rejects OpenSpy aliases");
 
 	const char* bom =
 		"\xEF\xBB\xBF[1.1.1.1]\r\n"
 		"Game=Game A\r\n";
 	Check(ParseGameList(bom, std::char_traits<char>::length(bom), sections), "BOM and CRLF accepted");
+	Check(ValidateGameListText(bom, std::char_traits<char>::length(bom)), "streaming validator accepts BOM and CRLF");
 
 	const char* emptySection = "[1.1.1.1]\n";
 	Check(ParseGameList(emptySection, std::char_traits<char>::length(emptySection), sections), "empty section tolerated by runtime parser");
+	Check(!ValidateGameListText(emptySection, std::char_traits<char>::length(emptySection)), "streaming validator rejects empty section");
 
 	const char* duplicateSection =
 		"[1.1.1.1]\nGame=A\n"
 		"[1.1.1.1]\nGame=B\n";
 	Check(!ParseGameList(duplicateSection, std::char_traits<char>::length(duplicateSection), sections), "duplicate section rejected");
+	Check(!ValidateGameListText(duplicateSection, std::char_traits<char>::length(duplicateSection)), "streaming validator rejects duplicate section");
 
 	const char* badIp = "[PS Rewired]\nGame=A\n";
 	Check(!ParseGameList(badIp, std::char_traits<char>::length(badIp), sections), "non-IPv4 section rejected");
+	Check(!ValidateGameListText(badIp, std::char_traits<char>::length(badIp)), "streaming validator rejects non-IPv4 section");
 
 	const char* emptyGame = "[1.1.1.1]\nGame=\n";
 	Check(!ParseGameList(emptyGame, std::char_traits<char>::length(emptyGame), sections), "empty game rejected");
+	Check(!ValidateGameListText(emptyGame, std::char_traits<char>::length(emptyGame)), "streaming validator rejects empty game");
 
 	const char* emptyAlias = "[1.1.1.1]\nAliases=\nGame=A\n";
 	Check(!ParseGameList(emptyAlias, std::char_traits<char>::length(emptyAlias), sections), "empty alias rejected");
@@ -208,12 +217,15 @@ static void TestGameList()
 
 	const char* unknown = "[1.1.1.1]\nAll=1\nGame=A\n";
 	Check(!ParseGameList(unknown, std::char_traits<char>::length(unknown), sections), "unknown key rejected");
+	Check(!ValidateGameListText(unknown, std::char_traits<char>::length(unknown)), "streaming validator rejects unknown key");
 
 	const char* noSection = "Game=A\n";
 	Check(!ParseGameList(noSection, std::char_traits<char>::length(noSection), sections), "key before section rejected");
+	Check(!ValidateGameListText(noSection, std::char_traits<char>::length(noSection)), "streaming validator rejects key before section");
 
 	const char* nonAscii = "[1.1.1.1]\nGame=Caf\xC3\xA9\n";
 	Check(!ParseGameList(nonAscii, std::char_traits<char>::length(nonAscii), sections), "non-ASCII rejected");
+	Check(!ValidateGameListText(nonAscii, std::char_traits<char>::length(nonAscii)), "streaming validator rejects non-ASCII");
 
 	const char* headerOnly = "# header\n";
 	Check(ParseGameList(headerOnly, std::char_traits<char>::length(headerOnly), sections), "header-only file parses");
@@ -226,6 +238,7 @@ static void TestGameList()
 		"Aliases=Shared Name\n";
 	Check(ParseGameList(aliasesOnly, std::char_traits<char>::length(aliasesOnly), sections), "aliases-only section parses");
 	Check(!ValidateGameList(sections), "aliases-only section rejected by validator");
+	Check(!ValidateGameListText(aliasesOnly, std::char_traits<char>::length(aliasesOnly)), "streaming validator rejects aliases-only section");
 
 	const char* validForUpdate =
 		"[1.1.1.1]\n"
@@ -235,6 +248,7 @@ static void TestGameList()
 		"Game=Game B\n";
 	Check(ParseGameList(validForUpdate, std::char_traits<char>::length(validForUpdate), sections), "valid update catalogue parses");
 	Check(ValidateGameList(sections), "valid update catalogue accepted by validator");
+	Check(ValidateGameListText(validForUpdate, std::char_traits<char>::length(validForUpdate)), "streaming validator accepts update catalogue");
 }
 
 static void TestGameListSection()
@@ -376,6 +390,7 @@ static void TestVersion()
 
 	Check(IsVersionNewer("1.41", "1.4"), "1.41 is newer than 1.4");
 	Check(IsVersionNewer("1.10", "1.9"), "1.10 is newer than 1.9");
+	Check(IsVersionNewer("1.5.1", "1.5"), "patch version is newer than the release");
 	Check(IsVersionNewer("2", "1.99"), "major version wins");
 	Check(!IsVersionNewer("1.4", "1.4"), "equal version is not newer");
 	Check(!IsVersionNewer("1.4", "1.41"), "older version is not newer");
@@ -392,6 +407,69 @@ static void TestMemoryWarningPolicy()
 		"memory at the critical threshold is not critical");
 	Check(ClassifyMemoryWarning(kMemoryCriticalBytes - 1) == MemoryWarningLevel::Critical,
 		"memory below the critical threshold is critical");
+}
+
+static void TestAutoUpdatePolicy()
+{
+	Check(AutoUpdate_IsIntervalValid(0) && AutoUpdate_IsIntervalValid(1) &&
+		AutoUpdate_IsIntervalValid(2) && AutoUpdate_IsIntervalValid(5) &&
+		AutoUpdate_IsIntervalValid(7), "auto-update intervals are accepted");
+	Check(!AutoUpdate_IsIntervalValid(3), "unsupported auto-update interval is rejected");
+	Check(AutoUpdate_NormalizeInterval(3) == 0, "invalid interval normalizes to off");
+	Check((AutoUpdate_IndexForDays(0) == 0) && (AutoUpdate_IndexForDays(1) == 1) &&
+		(AutoUpdate_IndexForDays(2) == 2) && (AutoUpdate_IndexForDays(5) == 3) &&
+		(AutoUpdate_IndexForDays(7) == 4), "auto-update selector maps every interval");
+
+	AutoUpdateState state{};
+	Check(!AutoUpdate_IsDue(true, 2000000000, 0, state), "off is never due");
+	Check(AutoUpdate_IsDue(true, 2000000000, 1, state), "missing RTC baseline is due");
+
+	state.lastAttemptTime = 2000000000;
+	Check(!AutoUpdate_IsDue(true, 2000000000 + 86399, 1, state),
+		"RTC update waits for the full interval");
+	Check(AutoUpdate_IsDue(true, 2000000000 + 86400, 1, state),
+		"RTC update is due at the interval boundary");
+	Check(!AutoUpdate_IsDue(true, 1999999999, 1, state),
+		"RTC clock moving backward is not due");
+
+	state.lastAttemptTime = 0;
+	state.loadsSinceAttempt = 12;
+	Check(!AutoUpdate_IsDue(false, 0, 0, state), "off never uses the dead RTC counter");
+
+	for (size_t i = 1; i < kAutoUpdateDayValueCount; i++)
+	{
+		state.loadsSinceAttempt = 11;
+		Check(!AutoUpdate_IsDue(false, 0, kAutoUpdateDayValues[i], state),
+			"dead RTC waits for 12 loads");
+		state.loadsSinceAttempt = 12;
+		Check(AutoUpdate_IsDue(false, 0, kAutoUpdateDayValues[i], state),
+			"dead RTC is due at 12 loads");
+	}
+
+	Check(AutoUpdate_IsRtcPlausible(kAutoUpdateMinRtcTime), "minimum RTC time is plausible");
+	Check(!AutoUpdate_IsRtcPlausible(kAutoUpdateMinRtcTime - 1), "old RTC time is implausible");
+	Check(AutoUpdate_IsRtcPlausible(kAutoUpdateMaxRtcTime), "maximum RTC time is plausible");
+	Check(!AutoUpdate_IsRtcPlausible(kAutoUpdateMaxRtcTime + 1), "future RTC time is implausible");
+
+	AutoUpdateState saved{};
+	saved.lastAttemptTime = 123456789;
+	saved.loadsSinceAttempt = 4;
+	std::string text;
+	AutoUpdate_SerializeState(saved, text);
+
+	AutoUpdateState loaded{};
+	Check(AutoUpdate_ParseState(text, loaded), "auto-update state parses");
+	Check((loaded.lastAttemptTime == saved.lastAttemptTime) &&
+		(loaded.loadsSinceAttempt == saved.loadsSinceAttempt),
+		"auto-update state round-trips");
+
+	AutoUpdateState crlf{};
+	Check(AutoUpdate_ParseState("[AutoUpdate]\r\nLoadsSinceAttempt=2\r\n", crlf) &&
+		(crlf.loadsSinceAttempt == 2), "auto-update state accepts CRLF");
+
+	AutoUpdateState ignored{};
+	Check(!AutoUpdate_ParseState("[AutoUpdate]\nLoadsSinceAttempt=bad\n", ignored),
+		"invalid auto-update state is rejected");
 }
 
 static void TestDnsVersionComment()
@@ -650,6 +728,10 @@ static void TestLanguage()
 	Check(Language_LoadAll(), "English loads");
 	Check(std::wstring(T(TEXT_INPUT_YES)) == std::wstring(L"Yes"), "English Yes");
 	Check(std::wstring(T(TEXT_INPUT_NO)) == std::wstring(L"No"), "English No");
+	Check(std::wstring(T(TEXT_AUTO_UPDATE_DAY)) == std::wstring(L" Day"),
+		"English day suffix keeps its leading space");
+	Check(std::wstring(T(TEXT_AUTO_UPDATE_DAYS)) == std::wstring(L" Days"),
+		"English days suffix keeps its leading space");
 	Check(Language_NotifyText(TEXT_NOTIFY_LOADED).find(L"qDNSm Loaded") !=
 		std::wstring::npos, "English startup notification");
 	const std::wstring updateNotice = FormatText(TEXT_UPDATE_AVAILABLE, L"9.9",
@@ -1080,6 +1162,7 @@ int main()
 	TestDnsList();
 	TestVersion();
 	TestMemoryWarningPolicy();
+	TestAutoUpdatePolicy();
 	TestDnsVersionComment();
 	TestMerge();
 	TestLanguage();

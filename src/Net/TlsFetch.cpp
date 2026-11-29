@@ -10,6 +10,7 @@
 #include <sys/random_number.h>
 #include <sys/select.h>
 #include <sys/socket.h>
+#include <sys/sys_time.h>
 #include <sys/time.h>
 
 #include <mbedtls/ctr_drbg.h>
@@ -21,6 +22,7 @@
 static const int kConnectTimeoutSeconds = 5;
 static const int kDnsTimeoutSeconds = 3;
 static const int kIoTimeoutSeconds = 10;
+static const int kExchangeTimeoutSeconds = 30;
 
 static const unsigned char kDnsServers[][4] = {
 	{8, 8, 8, 8},
@@ -40,6 +42,11 @@ static void Fail(NetProbeRequest& request, int stage, int error,
 	request.error = error;
 	request.tlsError = tlsError;
 	request.netError = netError;
+}
+
+static uint64_t NowMs()
+{
+	return sys_time_get_system_time() / 1000;
 }
 
 static bool Append(char*& cursor, char* end, const char* text)
@@ -269,32 +276,93 @@ static bool ResolveHost(const char* host, unsigned char address[4])
 	return false;
 }
 
+struct NetBioContext
+{
+	int socketFd;
+	NetProbeRequest* request;
+	uint64_t deadlineMs;
+};
+
 static int NetSend(void* context, const unsigned char* buffer, size_t length)
 {
-	const int socketFd = *static_cast<int*>(context);
-	const int sent = (int)send(socketFd, buffer, length, 0);
+	NetBioContext* bio = static_cast<NetBioContext*>(context);
 
-	if (sent < 0)
-		return MBEDTLS_ERR_NET_SEND_FAILED;
+	for (;;)
+	{
+		if (NetProbeStopRequested(bio->request))
+			return MBEDTLS_ERR_NET_SEND_FAILED;
 
-	if (sent == 0)
-		return MBEDTLS_ERR_NET_CONN_RESET;
+		if (NowMs() >= bio->deadlineMs)
+			return MBEDTLS_ERR_NET_SEND_FAILED;
 
-	return sent;
+		fd_set writeSet;
+		FD_ZERO(&writeSet);
+		FD_SET(bio->socketFd, &writeSet);
+
+		struct timeval timeout;
+		timeout.tv_sec = 0;
+		timeout.tv_usec = 250000;
+
+		const int selected = socketselect(
+			bio->socketFd + 1, nullptr, &writeSet, nullptr, &timeout);
+
+		if (selected < 0)
+			return MBEDTLS_ERR_NET_SEND_FAILED;
+
+		if (selected == 0)
+			continue;
+
+		const int sent = (int)send(bio->socketFd, buffer, length, 0);
+
+		if (sent < 0)
+			return MBEDTLS_ERR_NET_SEND_FAILED;
+
+		if (sent == 0)
+			return MBEDTLS_ERR_NET_CONN_RESET;
+
+		return sent;
+	}
 }
 
 static int NetRecv(void* context, unsigned char* buffer, size_t length)
 {
-	const int socketFd = *static_cast<int*>(context);
-	const int received = (int)recv(socketFd, buffer, length, 0);
+	NetBioContext* bio = static_cast<NetBioContext*>(context);
 
-	if (received < 0)
-		return MBEDTLS_ERR_NET_RECV_FAILED;
+	for (;;)
+	{
+		if (NetProbeStopRequested(bio->request))
+			return MBEDTLS_ERR_NET_RECV_FAILED;
 
-	if (received == 0)
-		return 0;
+		if (NowMs() >= bio->deadlineMs)
+			return MBEDTLS_ERR_NET_RECV_FAILED;
 
-	return received;
+		fd_set readSet;
+		FD_ZERO(&readSet);
+		FD_SET(bio->socketFd, &readSet);
+
+		struct timeval timeout;
+		timeout.tv_sec = 0;
+		timeout.tv_usec = 250000;
+
+		const int selected = socketselect(
+			bio->socketFd + 1, &readSet, nullptr, nullptr, &timeout);
+
+		if (selected < 0)
+			return MBEDTLS_ERR_NET_RECV_FAILED;
+
+		if (selected == 0)
+			continue;
+
+		const int received = (int)recv(bio->socketFd, buffer, length, 0);
+
+		if (received < 0)
+			return MBEDTLS_ERR_NET_RECV_FAILED;
+
+		if (received == 0)
+			return 0;
+
+		return received;
+	}
 }
 
 static char ToLowerAscii(char character)
@@ -556,6 +624,12 @@ void RunTlsProbe(NetProbeRequest& request)
 	request.httpStatus = 0;
 	request.bytes = 0;
 
+	if (NetProbeStopRequested(&request))
+	{
+		Fail(request, kNetProbeStageStart, kNetProbeErrorCancelled);
+		return;
+	}
+
 	if (request.url[0] == '\0')
 	{
 		Fail(request, kNetProbeStageStart, kNetProbeErrorArgs);
@@ -579,11 +653,23 @@ void RunTlsProbe(NetProbeRequest& request)
 
 	request.stage = kNetProbeStageDns;
 
+	if (NetProbeStopRequested(&request))
+	{
+		Fail(request, kNetProbeStageDns, kNetProbeErrorCancelled);
+		return;
+	}
+
 	unsigned char resolvedAddress[4];
 
 	if (!ResolveHost(host, resolvedAddress))
 	{
 		Fail(request, kNetProbeStageDns, kNetProbeErrorDns);
+		return;
+	}
+
+	if (NetProbeStopRequested(&request))
+	{
+		Fail(request, kNetProbeStageDns, kNetProbeErrorCancelled);
 		return;
 	}
 
@@ -604,6 +690,13 @@ void RunTlsProbe(NetProbeRequest& request)
 	memcpy(&address.sin_addr, resolvedAddress, 4);
 
 	request.stage = kNetProbeStageConnect;
+
+	if (NetProbeStopRequested(&request))
+	{
+		socketclose(socketFd);
+		Fail(request, kNetProbeStageConnect, kNetProbeErrorCancelled);
+		return;
+	}
 
 	int netError = 0;
 
@@ -660,12 +753,23 @@ void RunTlsProbe(NetProbeRequest& request)
 		goto cleanup;
 	}
 
-	mbedtls_ssl_set_bio(&ssl, (void*)&socketFd, NetSend, NetRecv, nullptr);
+	NetBioContext bio;
+	bio.socketFd = socketFd;
+	bio.request = &request;
+	bio.deadlineMs = NowMs() + (static_cast<uint64_t>(kExchangeTimeoutSeconds) * 1000);
+
+	mbedtls_ssl_set_bio(&ssl, &bio, NetSend, NetRecv, nullptr);
 
 	request.stage = kNetProbeStageTlsHandshake;
 
 	for (;;)
 	{
+		if (NetProbeStopRequested(&request))
+		{
+			Fail(request, kNetProbeStageTlsHandshake, kNetProbeErrorCancelled);
+			goto cleanup;
+		}
+
 		result = mbedtls_ssl_handshake(&ssl);
 
 		if (result == 0)
@@ -708,6 +812,12 @@ void RunTlsProbe(NetProbeRequest& request)
 
 	while (sent < httpRequestLength)
 	{
+		if (NetProbeStopRequested(&request))
+		{
+			Fail(request, kNetProbeStageHttp, kNetProbeErrorCancelled);
+			goto cleanup;
+		}
+
 		result = mbedtls_ssl_write(&ssl,
 			reinterpret_cast<const unsigned char*>(httpRequest) + sent,
 			httpRequestLength - sent);
@@ -731,6 +841,12 @@ void RunTlsProbe(NetProbeRequest& request)
 
 	while (received < (sizeof(s_ReceiveBuffer) - 1))
 	{
+		if (NetProbeStopRequested(&request))
+		{
+			Fail(request, kNetProbeStageHttp, kNetProbeErrorCancelled);
+			goto cleanup;
+		}
+
 		result = mbedtls_ssl_read(&ssl,
 			s_ReceiveBuffer + received,
 			(sizeof(s_ReceiveBuffer) - 1) - received);
@@ -824,6 +940,12 @@ void RunTlsProbe(NetProbeRequest& request)
 	}
 
 	request.stage = kNetProbeStageFile;
+
+	if (NetProbeStopRequested(&request))
+	{
+		Fail(request, kNetProbeStageFile, kNetProbeErrorCancelled);
+		goto cleanup;
+	}
 
 	if (!WriteFile(request.outputPath, writeData, writeLength))
 	{

@@ -1,4 +1,5 @@
 ﻿#include "Config.hpp"
+#include "AutoUpdatePolicy.hpp"
 #include "NetUpdate.hpp"
 #include "Version.hpp"
 #include "Utils/FileSystem.hpp"
@@ -18,6 +19,7 @@ static const char* KEY_SECONDARY_DNS = "SecondaryDNS";
 static const char* KEY_SHOW_NOTIFICATION = "ShowNotification";
 static const char* KEY_AUTO_RECONNECT = "AutoReconnect";
 static const char* KEY_SHOW_SUPPORTED_GAMES = "ShowSupportedGames";
+static const char* KEY_AUTO_UPDATE_DAYS = "AutoUpdateDays";
 static const char* KEY_LANGUAGE = "Language";
 static const char* KEY_MANAGED_FORMAT = "ManagedFormat";
 static const char* KEY_ONLINE_VERSION = "OnlineVersion";
@@ -33,6 +35,7 @@ static const char* DEFAULT_SECONDARY_DNS = "8.8.8.8";
 static const bool DEFAULT_SHOW_NOTIFICATION = true;
 static const bool DEFAULT_AUTO_RECONNECT = true;
 static const bool DEFAULT_SHOW_SUPPORTED_GAMES = true;
+static const int DEFAULT_AUTO_UPDATE_DAYS = 0;
 static const char* DEFAULT_LANGUAGE = "auto";
 static const char* DEFAULT_ONLINE_URL = QDNSM_UPDATE_URL;
 
@@ -169,6 +172,25 @@ bool IsValidIpv4(const std::string& ip)
 	return (octetCount == 3) && (digits > 0);
 }
 
+static bool RangeToInt(int& out, const char* text, size_t length)
+{
+	if (length == 0)
+		return false;
+
+	int value = 0;
+
+	for (size_t i = 0; i < length; i++)
+	{
+		if ((text[i] < '0') || (text[i] > '9') || (value > 100000))
+			return false;
+
+		value = (value * 10) + (text[i] - '0');
+	}
+
+	out = value;
+	return true;
+}
+
 static bool RangeToBool(const char* text, size_t length)
 {
 	if (length == 0)
@@ -186,6 +208,7 @@ static bool RangeToBool(const char* text, size_t length)
 struct ConfigParseFlags
 {
 	bool autoReconnectPresent;
+	bool autoUpdateDaysPresent;
 	bool managedFormatPresent;
 };
 
@@ -228,6 +251,7 @@ static ConfigParseFlags ParseConfig(Config& config, char* data, size_t size)
 	config.m_Settings.showNotification = DEFAULT_SHOW_NOTIFICATION;
 	config.m_Settings.autoReconnect = DEFAULT_AUTO_RECONNECT;
 	config.m_Settings.showSupportedGames = DEFAULT_SHOW_SUPPORTED_GAMES;
+	config.m_Settings.autoUpdateDays = DEFAULT_AUTO_UPDATE_DAYS;
 	config.m_Settings.language = DEFAULT_LANGUAGE;
 	config.m_Settings.managedFormat = false;
 	config.m_Settings.onlineVersion.clear();
@@ -337,6 +361,22 @@ static ConfigParseFlags ParseConfig(Config& config, char* data, size_t size)
 			}
 			else if (RangeEquals(key, keyLength, KEY_SHOW_SUPPORTED_GAMES))
 				config.m_Settings.showSupportedGames = RangeToBool(value, valueLength);
+			else if (RangeEquals(key, keyLength, KEY_AUTO_UPDATE_DAYS))
+			{
+				int days = DEFAULT_AUTO_UPDATE_DAYS;
+
+				if (RangeToInt(days, value, valueLength) &&
+					AutoUpdate_IsIntervalValid(days))
+				{
+					config.m_Settings.autoUpdateDays = days;
+				}
+				else
+				{
+					config.m_Settings.autoUpdateDays = DEFAULT_AUTO_UPDATE_DAYS;
+				}
+
+				flags.autoUpdateDaysPresent = true;
+			}
 			else if (RangeEquals(key, keyLength, KEY_LANGUAGE))
 			{
 				RangeToString(config.m_Settings.language, value, valueLength);
@@ -397,6 +437,7 @@ void Config::ResetToDefaults()
 	m_Settings.showNotification = DEFAULT_SHOW_NOTIFICATION;
 	m_Settings.autoReconnect = DEFAULT_AUTO_RECONNECT;
 	m_Settings.showSupportedGames = DEFAULT_SHOW_SUPPORTED_GAMES;
+	m_Settings.autoUpdateDays = DEFAULT_AUTO_UPDATE_DAYS;
 	m_Settings.language = DEFAULT_LANGUAGE;
 	m_Settings.managedFormat = true;
 	m_Settings.onlineVersion.clear();
@@ -433,6 +474,12 @@ bool Config::Load()
 	if (!flags.autoReconnectPresent && (size > 0))
 	{
 		m_Settings.autoReconnect = DEFAULT_AUTO_RECONNECT;
+		needsSave = true;
+	}
+
+	if (!flags.autoUpdateDaysPresent && (size > 0))
+	{
+		m_Settings.autoUpdateDays = DEFAULT_AUTO_UPDATE_DAYS;
 		needsSave = true;
 	}
 
@@ -476,6 +523,10 @@ bool Config::Save()
 	content += KEY_SHOW_SUPPORTED_GAMES;
 	content += "=";
 	content += (m_Settings.showSupportedGames ? "1" : "0");
+	content += "\n";
+	content += KEY_AUTO_UPDATE_DAYS;
+	content += "=";
+	content += to_string(static_cast<uint64_t>(m_Settings.autoUpdateDays));
 	content += "\n";
 	content += KEY_LANGUAGE;
 	content += "=";

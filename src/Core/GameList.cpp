@@ -6,6 +6,7 @@
 
 static const size_t MAX_GAME_FILE = 2 * 1024 * 1024;
 static const size_t MAX_GAMES_PER_SECTION = 512;
+static const size_t MAX_GAME_SECTIONS = 256;
 static const size_t MAX_ALIASES = 16;
 static const size_t MAX_GAME_LENGTH = 96;
 static const size_t MAX_ALIAS_LENGTH = 64;
@@ -55,6 +56,57 @@ static bool RangeEquals(const char* text, size_t length, const char* value)
 	}
 
 	return true;
+}
+
+static bool RangesEqual(const char* left, size_t leftLength, const char* right,
+	size_t rightLength)
+{
+	if (leftLength != rightLength)
+		return false;
+
+	for (size_t i = 0; i < leftLength; i++)
+	{
+		if (left[i] != right[i])
+			return false;
+	}
+
+	return true;
+}
+
+static bool HasSectionBefore(const char* data, size_t end, const char* key,
+	size_t keyLength)
+{
+	size_t cursor = 0;
+
+	while (cursor < end)
+	{
+		size_t lineEnd = cursor;
+
+		while ((lineEnd < end) && (data[lineEnd] != '\n'))
+			lineEnd++;
+
+		const char* line = data + cursor;
+		size_t lineLength = lineEnd - cursor;
+
+		if ((lineLength > 0) && (line[lineLength - 1] == '\r'))
+			lineLength--;
+
+		cursor = lineEnd + 1;
+		Trim(line, lineLength);
+
+		if ((lineLength < 2) || (line[0] != '[') || (line[lineLength - 1] != ']'))
+			continue;
+
+		const char* section = line + 1;
+		size_t sectionLength = lineLength - 2;
+
+		Trim(section, sectionLength);
+
+		if (RangesEqual(section, sectionLength, key, keyLength))
+			return true;
+	}
+
+	return false;
 }
 
 static bool RangeEqualsNoCase(const char* text, size_t length, const char* value)
@@ -793,6 +845,188 @@ bool ParseGameListSectionNames(const char* data, size_t size, const std::string&
 	return true;
 }
 
+
+bool ValidateGameListText(const char* data, size_t size)
+{
+	if ((data == nullptr) && (size != 0))
+		return false;
+
+	if ((size >= 3) &&
+		(static_cast<unsigned char>(data[0]) == 0xEF) &&
+		(static_cast<unsigned char>(data[1]) == 0xBB) &&
+		(static_cast<unsigned char>(data[2]) == 0xBF))
+	{
+		data += 3;
+		size -= 3;
+	}
+
+	size_t sectionCount = 0;
+
+	bool inSection = false;
+	bool aliasSeen = false;
+	bool sawSection = false;
+	size_t games = 0;
+	size_t aliases = 0;
+	const char* currentKey = nullptr;
+	size_t currentKeyLength = 0;
+
+	size_t cursor = 0;
+
+	while (cursor < size)
+	{
+		size_t lineEnd = cursor;
+
+		while ((lineEnd < size) && (data[lineEnd] != '\n'))
+			lineEnd++;
+
+		const size_t lineStart = cursor;
+		const char* line = data + cursor;
+		size_t lineLength = lineEnd - cursor;
+
+		if ((lineLength > 0) && (line[lineLength - 1] == '\r'))
+			lineLength--;
+
+		cursor = lineEnd + 1;
+		Trim(line, lineLength);
+
+		if (lineLength == 0)
+			continue;
+
+		if ((line[0] == '#') || (line[0] == ';'))
+			continue;
+
+		if (line[0] == '[')
+		{
+			if (inSection)
+			{
+				if ((games == 0) ||
+					(RangeEquals(currentKey, currentKeyLength, kOpenSpyGameListKey) &&
+						(aliases != 0)))
+				{
+					return false;
+				}
+			}
+
+			if (line[lineLength - 1] != ']')
+				return false;
+
+			const char* section = line + 1;
+			size_t sectionLength = lineLength - 2;
+
+			Trim(section, sectionLength);
+
+			if (!IsValidSectionKey(section, sectionLength))
+				return false;
+
+			if (sectionCount >= MAX_GAME_SECTIONS)
+				return false;
+
+			if (HasSectionBefore(data, lineStart, section, sectionLength))
+				return false;
+
+			sectionCount++;
+
+			currentKey = section;
+			currentKeyLength = sectionLength;
+			inSection = true;
+			aliasSeen = false;
+			sawSection = true;
+			games = 0;
+			aliases = 0;
+			continue;
+		}
+
+		if (!inSection)
+			return false;
+
+		size_t separator = lineLength;
+
+		for (size_t i = 0; i < lineLength; i++)
+		{
+			if (line[i] == '=')
+			{
+				separator = i;
+				break;
+			}
+		}
+
+		if (separator == lineLength)
+			return false;
+
+		const char* key = line;
+		size_t keyLength = separator;
+		const char* value = line + separator + 1;
+		size_t valueLength = lineLength - separator - 1;
+
+		Trim(key, keyLength);
+		Trim(value, valueLength);
+
+		if (keyLength == 0)
+			return false;
+
+		if (RangeEquals(key, keyLength, "Game"))
+		{
+			if ((valueLength == 0) || (valueLength > MAX_GAME_LENGTH) ||
+				!IsPrintable(value, valueLength) ||
+				(games >= MAX_GAMES_PER_SECTION))
+			{
+				return false;
+			}
+
+			games++;
+			continue;
+		}
+
+		if (RangeEquals(key, keyLength, "Aliases"))
+		{
+			if (aliasSeen)
+				return false;
+
+			aliasSeen = true;
+
+			size_t start = 0;
+
+			for (size_t i = 0; i <= valueLength; i++)
+			{
+				if ((i != valueLength) && (value[i] != '|'))
+					continue;
+
+				const char* alias = value + start;
+				size_t aliasLength = i - start;
+
+				Trim(alias, aliasLength);
+
+				if ((aliasLength == 0) || (aliasLength > MAX_ALIAS_LENGTH) ||
+					!IsPrintable(alias, aliasLength))
+				{
+					return false;
+				}
+
+				aliases++;
+				if (aliases > MAX_ALIASES)
+					return false;
+
+				start = i + 1;
+			}
+
+			continue;
+		}
+
+		return false;
+	}
+
+	if (!inSection)
+		return false;
+
+	if ((games == 0) ||
+		(RangeEquals(currentKey, currentKeyLength, kOpenSpyGameListKey) &&
+			(aliases != 0)))
+	{
+		return false;
+	}
+
+	return sawSection;
+}
 
 bool ValidateGameList(const std::vector<GameListSection>& sections)
 {

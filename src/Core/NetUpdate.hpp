@@ -8,7 +8,8 @@
  * PollNetUpdate() reloads the resulting config and notifies the menu on the XMB frame
  * thread, so the menu's config and panel reads never race a writer.
  */
-bool StartNetUpdate();
+bool StartNetUpdate(bool automatic = false);
 bool IsNetUpdateBusy();
 void PollNetUpdate();
+void CancelNetUpdate();
 void StopNetUpdate();

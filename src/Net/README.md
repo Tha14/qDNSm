@@ -61,8 +61,9 @@ The plugin and its modules live under the plugin directory:
 ```
 
 `UpdateJob` validates the DNS list and merges it into `qDNSm.ini`, and
-validates the game catalogue before replacing `qDNSm-server-games.ini`. The DNS
-list's `# OnlineVersion=` and `# OnlineUrl=` comments are stored in
+validates the game catalogue before replacing `qDNSm-server-games.ini`. The
+catalogue check is streaming and does not build the full game list in memory.
+The DNS list's `# OnlineVersion=` and `# OnlineUrl=` comments are stored in
 `qDNSm.ini`. A failed fetch or an invalid file leaves the previous file,
 version, and link in place. No diagnostic files are written.
 
@@ -72,4 +73,4 @@ The handshake currently uses `MBEDTLS_SSL_VERIFY_NONE`, so the certificate is
 parsed but not verified. Update hosts are resolved directly against `8.8.8.8`
 and then `1.1.1.1` over UDP with a 3 s bound; the console DNS setting is not
 used for the update. `SO_NBIO` plus `socketselect` bounds the TCP connect to
-5 s; blocking send/receive time out after 10 s.
+5 s; the TLS handshake and HTTP exchange share a 30 s deadline.
