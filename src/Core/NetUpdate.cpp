@@ -12,6 +12,7 @@
 #include "Language.hpp"
 #include "MemoryWarning.hpp"
 
+#include <string.h>
 #include <sys/ppu_thread.h>
 #include <vsh/stdc.hpp>
 #include <vsh/sys_prx_for_user.hpp>
@@ -30,6 +31,7 @@ static bool s_Automatic = false;
 static sys_ppu_thread_t s_ThreadId = SYS_PPU_THREAD_ID_INVALID;
 static NetProbeRequest* volatile s_ActiveRequest = nullptr;
 static volatile uint32_t s_StopRequest = 0;
+static NetProbeRequest s_Request;
 
 struct UpdateResult
 {
@@ -54,7 +56,8 @@ static UpdateResult FetchUpdate(const std::string& dnsUrl, const std::string& dn
 	if (!FileExist(modulePath))
 		return result;
 
-	NetProbeRequest request{};
+	NetProbeRequest& request = s_Request;
+	memset(&request, 0, sizeof(request));
 	request.magic = kNetProbeMagic;
 	request.version = kNetProbeVersion;
 	request.job = kNetProbeJobUpdate;
@@ -109,6 +112,9 @@ static UpdateResult FetchUpdate(const std::string& dnsUrl, const std::string& dn
 
 	int unload = sysPrxForUser::_sys_prx_unload_module(id, 0, nullptr);
 
+	s_ActiveRequest = nullptr;
+	__sync_synchronize();
+
 	if ((start != 0) || (startModuleResult != 0) ||
 		(request.moduleStartSeen != 1) || (request.done != 1) ||
 		(stop != 0) || (unload != 0))
@@ -133,7 +139,7 @@ void CancelNetUpdate()
 
 	NetProbeRequest* request = s_ActiveRequest;
 
-	if (request != nullptr)
+	if ((request != nullptr) && s_Running)
 	{
 		request->stop = 1;
 		__sync_synchronize();
@@ -158,6 +164,10 @@ static void NetUpdateThread(uint64_t)
 	}
 
 	result = FetchUpdate(kDnsListUrl, base + kDnsTempName, gamesUrl, gamesPath);
+
+	s_ActiveRequest = nullptr;
+	__sync_synchronize();
+
 	result.automatic = s_Automatic;
 
 	if (!result.cancelled)
