@@ -261,28 +261,21 @@ static bool SearchSection(const GameListSection& section,
 	if (section.games.empty())
 		return true;
 
-	const bool openSpy = (section.key == kOpenSpyGameListKey);
-
 	std::vector<std::wstring> projectNames;
-	projectNames.reserve(servers.size() + (openSpy ? 1 : 0));
+	projectNames.reserve(servers.size());
 
-	if (openSpy)
-		projectNames.push_back(Widen(section.key));
-	else
+	for (size_t i = 0; i < servers.size(); i++)
 	{
-		for (size_t i = 0; i < servers.size(); i++)
-		{
-			if (servers[i].primary != section.key)
-				continue;
+		if (servers[i].primary != section.key)
+			continue;
 
-			std::wstring name = servers[i].name;
-			Trim(name);
+		std::wstring name = servers[i].name;
+		Trim(name);
 
-			if (name.empty() || ContainsNoCase(projectNames, name))
-				continue;
+		if (name.empty() || ContainsNoCase(projectNames, name))
+			continue;
 
-			projectNames.push_back(name);
-		}
+		projectNames.push_back(name);
 	}
 
 	std::vector<std::wstring> aliases;
@@ -353,8 +346,7 @@ static bool SearchSection(const GameListSection& section,
 			AddNote(row, projects, game.note, false);
 			AddNote(row, projects, section.note, true);
 
-			if (!openSpy)
-				row.ips.push_back(section.key);
+			row.ips.push_back(section.key);
 
 			rows.push_back(row);
 			continue;
@@ -402,8 +394,7 @@ static bool SearchSection(const GameListSection& section,
 		AddProjectNames(row, projects);
 		AddAliasNames(row, aliases);
 
-		if (!openSpy)
-			AddIp(row, section.key);
+		AddIp(row, section.key);
 	}
 
 	return true;

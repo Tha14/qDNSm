@@ -1,13 +1,12 @@
 # Signing qDNSm
 
-## Three outputs, one signature
+## Two outputs, one signature
 
-The builds produce three signed artifacts:
+The builds produce two signed artifacts:
 
 ```
 bin/Release-PS3/qDNSm.sprx
 bin/Release-PS3/qDNSmNetLib.sprx
-bin/Release-PS3/qDNSmOpenSpy.sprx
 ```
 
 Each file loads on **CFW, PEX/D-PEX, DEX-mode CFW, and PS3HEN**. There is no
@@ -15,7 +14,7 @@ separate HEN build, and there is no reason for one.
 
 ## Why a single signature suffices
 
-The three environments check signatures differently:
+The environments check signatures differently:
 
 | environment | what it does with the signature |
 |---|---|

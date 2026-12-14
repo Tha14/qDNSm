@@ -6,7 +6,6 @@
 #include "GameListPanel.hpp"
 #include "Network.hpp"
 #include "NetUpdate.hpp"
-#include "OpenSpyPatch.hpp"
 #include "InputUi.hpp"
 #include <vsh/vshmain.hpp>
 #include <cell/pad/pad_codes.h>
@@ -52,11 +51,10 @@ void pafFrameworkBeginHook(void* framework, float frameTime)
     s_WasGameRunning = gameRunning;
 
     g_Renderer.OnUpdate();
-    g_Menu.SetBusyState(IsDnsApplyBusy() || IsOpenSpyPatchBusy(),
-        GetDnsApplyPhase() == DnsApply_Reconnecting, IsOpenSpyPatchBusy());
+    g_Menu.SetBusyState(IsDnsApplyBusy(),
+        GetDnsApplyPhase() == DnsApply_Reconnecting);
     g_GameListPanel.OnFrame(g_Menu.IsOpened(), g_Menu.IsMainMenu());
     GameDirectory_OnFrame(g_Menu.IsOpened());
-    OpenSpyModule_OnFrame(g_Menu.IsOpened());
     g_Menu.OnUpdate();
 
     /*
@@ -66,7 +64,6 @@ void pafFrameworkBeginHook(void* framework, float frameTime)
      */
     UpdateDnsFlow();
     PollNetUpdate();
-    PollOpenSpyPatch();
 
     /*
      * No network calls here, deliberately.

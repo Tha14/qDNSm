@@ -23,9 +23,6 @@ static const float PANEL_MARGIN = 14.0f;
 static const int VISIBLE_ROWS = 12;
 static const size_t INFO_WRAP_WIDTH = 54;
 static const float INFO_LINE_HEIGHT = 14.0f;
-static const size_t OPENSPY_WRAP_WIDTH = 58;
-static const float OPENSPY_FONT_SIZE = 13.0f;
-static const float OPENSPY_LINE_HEIGHT = 15.0f;
 static const uint64_t SCROLL_STEP_MS = 2000;
 static const uint64_t SCROLL_PAUSE_MS = 5000;
 
@@ -179,7 +176,6 @@ void GameListPanel::ResetData()
 {
 	m_Index = -1;
 	m_State = Panel_NoServer;
-	m_OpenSpy = false;
 	ReleaseContainer(m_Key);
 	ReleaseContainer(m_Name);
 	ReleaseContainer(m_Games);
@@ -218,8 +214,6 @@ void GameListPanel::LoadForKey(const std::string& key)
 		m_State = Panel_Disabled;
 		return;
 	}
-
-	UpdateVisibleRows();
 
 	m_ScrollIndex = 0;
 	m_ScrollDirection = 1;
@@ -301,10 +295,9 @@ void GameListPanel::SetHoveredIndex(int index)
 
 	const bool sameIp = (m_Key == entry->primary) && !m_Key.empty();
 
-	if (!m_OpenSpy && (index == m_Index) && sameIp && (m_Name == entry->name))
+	if ((index == m_Index) && sameIp && (m_Name == entry->name))
 		return;
 
-	m_OpenSpy = false;
 	m_Index = index;
 	m_Name = entry->name;
 
@@ -322,35 +315,9 @@ void GameListPanel::SetHoveredIndex(int index)
 	LoadForIndex(index);
 }
 
-void GameListPanel::SetOpenSpyHovered()
-{
-	if (!g_Config.m_Settings.showSupportedGames)
-	{
-		Reset();
-		return;
-	}
-
-	const std::wstring name = T(TEXT_MENU_OPENSPY_PATCH);
-
-	if (m_OpenSpy && (m_Key == kOpenSpyGameListKey) &&
-		(m_Name == name) && (m_State != Panel_Disabled))
-	{
-		return;
-	}
-
-	m_OpenSpy = true;
-	m_Index = -1;
-	m_Key = kOpenSpyGameListKey;
-	m_Name = name;
-	LoadForKey(m_Key);
-}
-
 void GameListPanel::RebuildAliases()
 {
 	m_Aliases.clear();
-
-	if (m_OpenSpy)
-		return;
 
 	for (size_t i = 0; i < m_SectionAliases.size(); i++)
 	{
@@ -481,32 +448,6 @@ void GameListPanel::OnFrame(bool menuOpen, bool mainMenu)
 		HandleSelect();
 
 	m_SelectWasDown = held;
-}
-
-void GameListPanel::UpdateVisibleRows()
-{
-	m_VisibleRows = static_cast<size_t>(VISIBLE_ROWS);
-
-	if (!m_OpenSpy)
-		return;
-
-	const std::vector<std::wstring> lines = WrapText(T(TEXT_MENU_OPENSPY_HINT), OPENSPY_WRAP_WIDTH);
-	const float listTop = 50.0f + static_cast<float>(lines.size()) * OPENSPY_LINE_HEIGHT + 4.0f;
-	const float footerTop = PANEL_HEIGHT - 28.0f;
-	const float available = footerTop - listTop - 16.0f;
-
-	if (available <= 0.0f)
-	{
-		m_VisibleRows = 1;
-		return;
-	}
-
-	size_t rows = static_cast<size_t>(available / 20.0f) + 1;
-
-	if (rows > static_cast<size_t>(VISIBLE_ROWS))
-		rows = static_cast<size_t>(VISIBLE_ROWS);
-
-	m_VisibleRows = rows;
 }
 
 void GameListPanel::HandleManualScroll()
@@ -683,19 +624,15 @@ void GameListPanel::Draw()
 			right, top - 28.0f, 16.0f, textColor, Renderer::Right);
 	}
 
-	const std::wstring info = m_OpenSpy
-		? std::wstring(T(TEXT_MENU_OPENSPY_HINT)) : AliasLine();
+	const std::wstring info = AliasLine();
 
 	std::vector<std::wstring> infoLines;
 
 	if (!info.empty())
-	{
-		infoLines = WrapText(info,
-			m_OpenSpy ? OPENSPY_WRAP_WIDTH : INFO_WRAP_WIDTH);
-	}
+		infoLines = WrapText(info, INFO_WRAP_WIDTH);
 
-	const float infoSize = m_OpenSpy ? OPENSPY_FONT_SIZE : 12.0f;
-	const float infoLineHeight = m_OpenSpy ? OPENSPY_LINE_HEIGHT : INFO_LINE_HEIGHT;
+	const float infoSize = 12.0f;
+	const float infoLineHeight = INFO_LINE_HEIGHT;
 
 	float infoY = top - 50.0f;
 

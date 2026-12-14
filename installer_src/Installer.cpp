@@ -110,7 +110,7 @@ namespace
     const char* kBootPluginsPath = "/dev_hdd0/boot_plugins.txt";
     const char* kHenUpdaterOffPath = "/dev_hdd0/hen_updater.off";
 
-    /* A qDNSm.sprx, qDNSmNetLib.sprx or qDNSmOpenSpy.sprx is a signed SELF of tens of KB. Anything
+    /* A qDNSm.sprx or qDNSmNetLib.sprx is a signed SELF of tens of KB. Anything
      * smaller is a truncated payload or a file that is not what it claims to
      * be. Used only to catch obvious damage early - the installer does not try
      * to validate the signature, because a 3.55-signed fake self is deliberately
@@ -243,13 +243,14 @@ namespace
 
     bool RemoveLegacyModuleCopies()
     {
-        const char* const names[] = { kNetLibName, kOpenSpyName };
+        const char* const directories[] = { kPluginsDir, kPluginsDir, kModulesDir };
+        const char* const names[] = { kNetLibName, kOpenSpyName, kOpenSpyName };
 
         for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++)
         {
             Small::Str path;
 
-            if (!path.Set(kPluginsDir) || !path.Append("/") ||
+            if (!path.Set(directories[i]) || !path.Append("/") ||
                 !path.Append(names[i]))
             {
                 Ui::Notify("qDNSm Installer: could not build an old module path.");
@@ -269,7 +270,6 @@ namespace
     bool Install(const Small::Str& selfDir,
                  const Small::Str& sprxPath,
                  const Small::Str& netLibPath,
-                 const Small::Str& openSpyPath,
                  const Small::Str& gamesPath,
                  const Small::Str& bootPath)
     {
@@ -302,15 +302,11 @@ namespace
             return false;
         }
 
-        /* The network and OpenSpy modules and game list are written first. They
-         * are useless without the plugin, so a failure here leaves the previous
-         * install alone rather than upgrading the plugin under an old helper. */
+        /* The network module and game list are written first. They are useless
+         * without the plugin, so a failure here leaves the previous install
+         * alone rather than upgrading the plugin under an old helper. */
         if (!CopyModulePayload(selfDir, kNetLibName, netLibPath,
                 "Copying the network module..."))
-            return false;
-
-        if (!CopyModulePayload(selfDir, kOpenSpyName, openSpyPath,
-                "Copying the OpenSpy module..."))
             return false;
 
         /* The game list is a first-install fallback. When one is already
@@ -369,9 +365,9 @@ namespace
             return false;
         }
 
-        /* Older installs kept both helper modules beside qDNSm.sprx. They are
-         * now loaded from qDNSm_modules/ only, so remove the stale copies after
-         * the new install is complete. */
+        /* Older installs kept helper modules beside qDNSm.sprx, and some still
+         * carry the retired OpenSpy helper. Remove those stale copies after the
+         * new install is complete. */
         if (!RemoveLegacyModuleCopies())
             return false;
 
@@ -463,7 +459,6 @@ namespace
     {
         Small::Str sprxPath;
         Small::Str netLibPath;
-        Small::Str openSpyPath;
         Small::Str gamesPath;
         Small::Str bootPath;
 
@@ -471,9 +466,6 @@ namespace
             return Fail("internal path error. Nothing was changed.");
 
         if (!netLibPath.Set(kModulesDir) || !netLibPath.Append("/") || !netLibPath.Append(kNetLibName))
-            return Fail("internal path error. Nothing was changed.");
-
-        if (!openSpyPath.Set(kModulesDir) || !openSpyPath.Append("/") || !openSpyPath.Append(kOpenSpyName))
             return Fail("internal path error. Nothing was changed.");
 
         if (!gamesPath.Set(kPluginsDir) || !gamesPath.Append("/") || !gamesPath.Append(kGamesName))
@@ -523,8 +515,7 @@ namespace
             }
             else
             {
-                if (!Install(selfDir, sprxPath, netLibPath, openSpyPath,
-                        gamesPath, bootPath))
+                if (!Install(selfDir, sprxPath, netLibPath, gamesPath, bootPath))
                 {
                     status = 1;
                     failure = "install did not finish. See the messages above.";

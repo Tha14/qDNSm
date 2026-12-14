@@ -7,7 +7,6 @@
 #include "../GameListPanel.hpp"
 #include "../NetUpdate.hpp"
 #include "../AutoUpdate.hpp"
-#include "../OpenSpyPatch.hpp"
 #include "../Language.hpp"
 #include "../LanguageCodec.hpp"
 #include "../LanguageSystem.hpp"
@@ -105,28 +104,6 @@ static void Notify(const std::wstring& message, vsh::NotifySound sound)
 	}
 
 	ShowSuccessNotification(message);
-}
-
-void ShowOpenSpyPatchResult(OpenSpyPatchOutcome outcome)
-{
-	switch (outcome)
-	{
-	case OpenSpyPatch_Success:
-		Notify(T(TEXT_NOTIFY_OPENSPY_SUCCESS), vsh::NotifySound::OK);
-		break;
-	case OpenSpyPatch_AlreadyPatched:
-		Notify(T(TEXT_NOTIFY_OPENSPY_ALREADY), vsh::NotifySound::OK);
-		break;
-	case OpenSpyPatch_GameExited:
-		NotifyError(T(TEXT_NOTIFY_OPENSPY_GAME_EXITED));
-		break;
-	case OpenSpyPatch_Unsupported:
-		NotifyError(T(TEXT_NOTIFY_OPENSPY_UNSUPPORTED));
-		break;
-	default:
-		NotifyError(T(TEXT_NOTIFY_OPENSPY_FAILED));
-		break;
-	}
 }
 
 /* Which flow the UI is currently driving. */
@@ -348,7 +325,6 @@ void UpdateDnsFlow()
  */
 #define ENTRY_PREFIX_ADD L"\uF8A6  "
 #define ENTRY_PREFIX_OPTIONS L"\uF5B6 "
-#define ENTRY_PREFIX_OPENSPY L"\uF8B5 "
 #define ENTRY_PREFIX_INSTRUCTIONS L"\uF46A "
 #define ENTRY_PREFIX_GAMES L"\uF59F"
 
@@ -376,15 +352,6 @@ static void BeginManualGuide()
 	g_FlowStep = 0;
 
 	g_InputUi.BeginInfo(T(TEXT_HELP_TITLE), T(TEXT_HELP_BODY));
-}
-
-static void BeginOpenSpyGuide()
-{
-	/* Same as BeginManualGuide: not a flow. */
-	g_Flow = Flow_None;
-	g_FlowStep = 0;
-
-	g_InputUi.BeginInfo(T(TEXT_MENU_OPENSPY_PATCH), T(TEXT_MENU_OPENSPY_DESCRIPTION));
 }
 
 static void BeginHighMemoryGuide()
@@ -579,11 +546,6 @@ void OptionsSubmenu()
 
 void InstructionsSubmenu()
 {
-	g_Menu.Option(T(TEXT_MENU_OPENSPY_PATCH)).Action([]
-	{
-		BeginOpenSpyGuide();
-	});
-
 	g_Menu.Option(T(TEXT_OPTIONS_HOW_TO)).Action([]
 	{
 		BeginManualGuide();
@@ -606,7 +568,6 @@ void MainSubmenu()
 		return;
 
 	int hoveredIndex = -1;
-	bool openSpyHovered = false;
 
 	for (size_t i = 0; i < g_Config.GetServerCount(); i++)
 	{
@@ -636,28 +597,6 @@ void MainSubmenu()
 		BeginAdd();
 	});
 
-	const bool openSpyAvailable = IsOpenSpyModuleAvailable();
-
-	g_Menu.Option(std::wstring(ENTRY_PREFIX_OPENSPY) + T(TEXT_MENU_OPENSPY_PATCH),
-		!openSpyAvailable)
-		.Description(openSpyAvailable ? L"" : L"qDNSm_modules/qDNSmOpenSpy.sprx")
-		.WhileHovered([&openSpyHovered, openSpyAvailable]
-		{
-			if (openSpyAvailable)
-				openSpyHovered = true;
-		}).Action([openSpyAvailable]
-	{
-		if (!openSpyAvailable)
-			return;
-
-		const OpenSpyPatchStart start = StartOpenSpyPatch();
-
-		if (start == OpenSpyPatch_NoGame)
-			NotifyError(T(TEXT_NOTIFY_OPENSPY_NO_GAME));
-		else if (start == OpenSpyPatch_StartFailed)
-			NotifyError(T(TEXT_NOTIFY_OPENSPY_FAILED));
-	});
-
 	g_Menu.Option(std::wstring(ENTRY_PREFIX_OPTIONS) + T(TEXT_MENU_OPTIONS)).Submenu(OptionsSubmenu);
 
 	const bool directoryAvailable = GameDirectory_IsAvailable();
@@ -677,10 +616,7 @@ void MainSubmenu()
 
 	g_Menu.Option(std::wstring(ENTRY_PREFIX_INSTRUCTIONS) + T(TEXT_MENU_INSTRUCTIONS)).Submenu(InstructionsSubmenu);
 
-	if (openSpyHovered)
-		g_GameListPanel.SetOpenSpyHovered();
-	else
-		g_GameListPanel.SetHoveredIndex(hoveredIndex);
+	g_GameListPanel.SetHoveredIndex(hoveredIndex);
 	g_Menu.SetOverlay([]
 	{
 		g_GameListPanel.Draw();

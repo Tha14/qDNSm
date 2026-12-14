@@ -36,7 +36,6 @@ bin/Release-PS3/installer/pkgwork/NPUB72381/
     qDNSm-server-games.ini
     qDNSm_modules/
       qDNSmNetLib.sprx
-      qDNSmOpenSpy.sprx
     qDNSm_lang/
       de.ini
       ...
@@ -118,9 +117,9 @@ python3 packaging/make-pkg.py --contentid=UP0001-NPUB72381_00-0000000000000000 \
     bin/Release-PS3/qDNSm-Installer.pkg
 ```
 
-It copies `bin/Release-PS3/qDNSm.sprx`, `data/qDNSm-server-games.ini`,
-`bin/Release-PS3/qDNSmNetLib.sprx` and `bin/Release-PS3/qDNSmOpenSpy.sprx`
-(under `<staging>/USRDIR/qDNSm_modules/`), the non-English `data/lang/*.ini`
+It copies `bin/Release-PS3/qDNSm.sprx`, `data/qDNSm-server-games.ini` and
+`bin/Release-PS3/qDNSmNetLib.sprx` (under `<staging>/USRDIR/qDNSm_modules/`),
+the non-English `data/lang/*.ini`
 catalogs, and `bin/Release-PS3/installer/EBOOT.BIN` into `<staging>/USRDIR/`,
 and fills in missing `ICON0.PNG` / `PARAM.SFO` from `packaging/assets`. Use
 `--no-stage` when the staging tree is already assembled; the Windows batch

@@ -8,10 +8,7 @@
 #include "../LanguageStorage.hpp"
 #include "../MemoryWarningPolicy.hpp"
 #include "../AutoUpdatePolicy.hpp"
-#include "../../OpenSpy/OpenSpyPatchPlan.hpp"
-#include "../../OpenSpy/OpenSpySupportedTitles.hpp"
 #include "../Version.hpp"
-#include "../../Memory/AobScan.hpp"
 
 #include <cstdio>
 #include <fstream>
@@ -164,23 +161,6 @@ static void TestGameList()
 		GameTag_DiscordAccountLinking | GameTag_CrossPlay),
 		"known tags combine and unknown tags are ignored");
 	Check(sections[0].games[0].note == W("first line\nsecond line"), "note lines combine");
-
-	const char* openSpy =
-		"[OpenSpy]\n"
-		"Game=50 Cent: Blood on the Sand\n";
-	Check(ParseGameList(openSpy, std::char_traits<char>::length(openSpy), sections), "OpenSpy section parses");
-	Check((sections.size() == 1) && (sections[0].key == kOpenSpyGameListKey), "OpenSpy section key parsed");
-	Check(FindGameListSection(sections, kOpenSpyGameListKey) != nullptr, "OpenSpy section found");
-	Check(ValidateGameList(sections), "OpenSpy section validates");
-	Check(ValidateGameListText(openSpy, std::char_traits<char>::length(openSpy)), "streaming validator accepts OpenSpy section");
-
-	const char* openSpyAliases =
-		"[OpenSpy]\n"
-		"Aliases=Other\n"
-		"Game=50 Cent: Blood on the Sand\n";
-	Check(ParseGameList(openSpyAliases, std::char_traits<char>::length(openSpyAliases), sections), "OpenSpy aliases tolerated by runtime parser");
-	Check(!ValidateGameList(sections), "OpenSpy aliases rejected by validator");
-	Check(!ValidateGameListText(openSpyAliases, std::char_traits<char>::length(openSpyAliases)), "streaming validator rejects OpenSpy aliases");
 
 	const char* bom =
 		"\xEF\xBB\xBF[1.1.1.1]\r\n"
@@ -832,222 +812,6 @@ static void TestLanguage()
 	}
 }
 
-static void TestAobScan()
-{
-	const uint8_t data[] = { 'x', 'a', 'b', 'c', 'a', 'b', 'c', 'x' };
-	const uint8_t bytes[] = { 'a', 'b', 'c' };
-	const AobPattern pattern = { bytes, nullptr, sizeof(bytes) };
-	AobMatch matches[4];
-
-	Check(FindAllMatches(data, sizeof(data), 0x1000, pattern, matches, 4) == 2,
-		"scanner finds two matches");
-	Check((matches[0].address == 0x1001) && (matches[1].address == 0x1004),
-		"scanner reports match addresses");
-
-	Check(FindAllMatches(data, sizeof(data), 0x1000, pattern, matches, 4, 4) == 1,
-		"scanner start limit suppresses overlap duplicate");
-	Check(matches[0].address == 0x1001, "scanner start limit keeps first match");
-
-	Check(FindAllMatches(data, sizeof(data), 0x1000, pattern, matches, 4, 5) == 2,
-		"scanner start limit includes matches before the boundary");
-
-	AobScanSegment segments[2];
-
-	Check(BuildScanSegments(0x1000, 0x2000, 0x1800, 255, segments) == 2,
-		"scanner splits range into two segments");
-	Check((segments[0].start == 0x1000) &&
-		(segments[0].reportEnd == 0x1800) &&
-		(segments[0].readEnd == 0x18FF),
-		"first scan segment keeps overlap");
-	Check((segments[1].start == 0x1800) &&
-		(segments[1].reportEnd == 0x2000) &&
-		(segments[1].readEnd == 0x2000),
-		"second scan segment owns the tail");
-
-	Check(BuildScanSegments(0x1000, 0x2000, 0x1000, 255, segments) == 1,
-		"split at range start stays one segment");
-	Check(BuildScanSegments(0x1000, 0x2000, 0x2000, 255, segments) == 1,
-		"split at range end stays one segment");
-	Check(BuildScanSegments(0x1000, 0x2000, 0x3000, 255, segments) == 1,
-		"split beyond range end stays one segment");
-	Check(BuildScanSegments(0x1000, 0x2000, 0x1F00, 0x200, segments) == 2,
-		"scanner clamps overlap to range end");
-	Check(segments[0].readEnd == 0x2000, "scanner overlap clamps at range end");
-	Check(BuildScanSegments(0x1000, 0x1000, 0x1000, 255, segments) == 0,
-		"empty range produces no segments");
-
-	uint8_t boundaryData[0x40];
-	for (size_t i = 0; i < sizeof(boundaryData); i++)
-		boundaryData[i] = 'x';
-
-	const uint8_t boundaryNeedle[] = { 'a', 'b', 'c', 'd' };
-	const uint32_t boundaryOffset = 0x1D;
-	for (size_t i = 0; i < sizeof(boundaryNeedle); i++)
-		boundaryData[boundaryOffset + i] = boundaryNeedle[i];
-
-	const AobPattern boundaryPattern = {
-		boundaryNeedle, nullptr, sizeof(boundaryNeedle)
-	};
-	AobMatch firstSegmentMatches[4];
-	AobMatch secondSegmentMatches[4];
-	AobMatch fullMatches[4];
-
-	Check(BuildScanSegments(0x1000, 0x1040, 0x1020, 4, segments) == 2,
-		"boundary range splits into two segments");
-
-	const size_t firstCount = FindAllMatches(boundaryData,
-		segments[0].readEnd - segments[0].start, segments[0].start,
-		boundaryPattern, firstSegmentMatches, 4,
-		segments[0].reportEnd - segments[0].start);
-	const size_t secondCount = FindAllMatches(
-		boundaryData + (segments[1].start - 0x1000),
-		segments[1].readEnd - segments[1].start, segments[1].start,
-		boundaryPattern, secondSegmentMatches, 4,
-		segments[1].reportEnd - segments[1].start);
-
-	Check((firstCount == 1) && (secondCount == 0),
-		"scanner reports boundary match only in first segment");
-	Check(firstSegmentMatches[0].address == 0x101D,
-		"scanner keeps boundary match address");
-
-	Check(FindAllMatches(boundaryData, sizeof(boundaryData), 0x1000,
-		boundaryPattern, fullMatches, 4) == 1,
-		"scanner finds boundary match in one pass");
-	Check(fullMatches[0].address == 0x101D,
-		"scanner boundary match matches full scan");
-}
-
-static void TestOpenSpySupportedTitles()
-{
-	char normalized[10];
-
-	Check(NormalizeTitleId("bles01893", normalized), "lowercase title ID normalizes");
-	Check(std::char_traits<char>::compare(normalized, "BLES01893", 9) == 0,
-		"normalized title ID is uppercase");
-
-	const char* const list[] = { "BLES01893", "BCUS98174" };
-
-	Check(TitleIdInList("bles01893", list, 2), "title ID list match");
-	Check(!TitleIdInList("BLES01894", list, 2), "title ID list miss");
-	Check(!NormalizeTitleId("B1ES01893", normalized), "digit in title prefix rejected");
-	Check(!NormalizeTitleId("BLES0189A", normalized), "letter in title suffix rejected");
-	Check(!NormalizeTitleId("BLES0189", normalized), "short title ID rejected");
-	Check(!NormalizeTitleId("BLES018930", normalized), "long title ID rejected");
-	Check(IsSupportedTitleId("BLES00472"), "generated title list accepts known ID");
-	Check(IsSupportedTitleId("BLES00219"), "generated title list accepts Condemned 2 EU");
-	Check(IsSupportedTitleId("BLUS30115"), "generated title list accepts Condemned 2 NA");
-	Check(IsSupportedTitleId("BLES00526"), "generated title list accepts Damnation EU");
-	Check(IsSupportedTitleId("BLUS30304"), "generated title list accepts Damnation NA");
-	Check(IsSupportedTitleId("BLES00464"), "generated title list accepts F.E.A.R. 2 EU");
-	Check(IsSupportedTitleId("BLUS30251"), "generated title list accepts F.E.A.R. 2 NA");
-	Check(IsSupportedTitleId("BLJM60160"), "generated title list accepts F.E.A.R. 2 JP");
-	Check(IsSupportedTitleId("NPUB30252"), "generated title list accepts Gotham City Impostors NA");
-	Check(IsSupportedTitleId("NPEB00239"), "generated title list accepts Gotham City Impostors EU");
-	Check(IsGothamCityImpostorsTitleId("NPUB30252"), "Gotham special case accepts NA");
-	Check(IsGothamCityImpostorsTitleId("NPEB00239"), "Gotham special case accepts EU");
-	Check(!IsGothamCityImpostorsTitleId("BLUS30115"), "Gotham special case rejects other titles");
-	Check(IsSupportedTitleId("BLUS30154"), "generated title list accepts Beijing 2008 NA");
-	Check(IsSupportedTitleId("BLES00286"), "generated title list accepts Beijing 2008 EU");
-	Check(IsSupportedTitleId("NPUB30161"), "generated title list accepts Section 8 NA");
-	Check(IsSupportedTitleId("NPEB00386"), "generated title list accepts Section 8: Prejudice EU");
-	Check(IsSupportedTitleId("NPUB30381"), "generated title list accepts Section 8: Prejudice NA");
-	Check(!IsSupportedTitleId("NPUB30033"), "generated title list rejects Age of Booty");
-	Check(!IsSupportedTitleId("BLUS30130"), "generated title list rejects Civilization Revolution NA");
-	Check(!IsSupportedTitleId("BLES00238"), "generated title list rejects Civilization Revolution EU");
-	Check(IsSupportedTitleId("BLUS30165"), "generated title list accepts Brothers in Arms NA");
-	Check(IsSupportedTitleId("BLES00319"), "generated title list accepts Brothers in Arms EU");
-	Check(IsSupportedTitleId("NPUB30565"), "generated title list accepts Brothers in Arms NA PSN");
-	Check(IsSupportedTitleId("BLUS30406"), "generated title list accepts Hunted NA");
-	Check(IsSupportedTitleId("BLES01310"), "generated title list accepts Hunted EU");
-	Check(IsSupportedTitleId("BLUS30090"), "generated title list accepts TimeShift NA");
-	Check(IsSupportedTitleId("BLES00159"), "generated title list accepts TimeShift EU");
-	Check(!IsSupportedTitleId("BLES00182"), "generated title list rejects Conflict EU");
-	Check(!IsSupportedTitleId("BLUS30107"), "generated title list rejects Conflict NA");
-	Check(!IsSupportedTitleId("BLES01893"), "generated title list rejects unknown ID");
-}
-
-static void TestPatchPlan()
-{
-	const uint8_t oldBytes[] = { 'A', 'A', 'A', 'A' };
-	const uint8_t newBytes[] = { 'B', 'B', 'B', 'B' };
-	const uint8_t oldAuth[] = { 'h', 't', 't', 'p', 's', ':', '/', '/', '%', 's', '.', 'a', 'u', 't', 'h', '.', 'p', 'u', 'b', 's', 'v', 's' };
-	const uint8_t newAuth[] = { 'h', 't', 't', 'p', ':', '/', '/', '%', 's', '.', 'a', 'u', 't', 'h', '.', 'p', 'u', 'b', 's', 'v', 's', '\0' };
-
-	GameSpyReplacement replacements[2] = {};
-	replacements[0].oldBytes = oldBytes;
-	replacements[0].newBytes = newBytes;
-	replacements[0].oldLength = sizeof(oldBytes);
-	replacements[0].newLength = sizeof(newBytes);
-	replacements[0].required = true;
-
-	replacements[1].oldBytes = oldAuth;
-	replacements[1].newBytes = newAuth;
-	replacements[1].oldLength = sizeof(oldAuth);
-	replacements[1].newLength = sizeof(newAuth);
-	replacements[1].required = false;
-
-	const uint32_t firstOld[] = { 0x1000, 0x2000 };
-	const uint32_t secondOld[] = { 0x1100, 0x2100 };
-	const uint32_t firstNew[] = { 0x1000, 0x2000 };
-	const uint32_t secondNew[] = { 0x1100, 0x2100 };
-
-	GameSpyReplacementMatches matches[2] = {};
-	matches[0].oldAddresses = firstOld;
-	matches[0].oldCount = 2;
-	matches[1].oldAddresses = secondOld;
-	matches[1].oldCount = 2;
-
-	std::vector<GameSpyPatchEntry> entries;
-	bool alreadyPatched = false;
-
-	Check(BuildGameSpyPatchPlan(replacements, 2, matches, entries, alreadyPatched) == GameSpyPatchPlan_Ok,
-		"patch plan accepts complete match set");
-	Check(entries.size() == 4, "patch plan emits every match");
-	Check(!alreadyPatched, "patch plan is not already patched");
-
-	matches[0].oldCount = 0;
-	matches[1].oldCount = 0;
-	matches[0].newAddresses = firstNew;
-	matches[0].newCount = 2;
-	matches[1].newAddresses = secondNew;
-	matches[1].newCount = 2;
-
-	Check(BuildGameSpyPatchPlan(replacements, 2, matches, entries, alreadyPatched) == GameSpyPatchPlan_AlreadyPatched,
-		"patch plan detects already patched game");
-	Check(alreadyPatched && entries.empty(), "already patched plan has no writes");
-
-	matches[0].oldAddresses = firstOld;
-	matches[0].oldCount = 2;
-	matches[0].newCount = 0;
-	matches[1].newCount = 0;
-	matches[1].newAddresses = nullptr;
-	Check(BuildGameSpyPatchPlan(replacements, 2, matches, entries, alreadyPatched) == GameSpyPatchPlan_Ok,
-		"optional auth absence does not block required replacement");
-
-	matches[0].newAddresses = firstNew;
-	matches[0].newCount = 1;
-	Check(BuildGameSpyPatchPlan(replacements, 2, matches, entries, alreadyPatched) == GameSpyPatchPlan_Mixed,
-		"mixed old and new state rejected");
-
-	matches[0].newCount = 0;
-	matches[0].newAddresses = nullptr;
-	matches[1].oldAddresses = secondOld;
-	matches[1].oldCount = 2;
-	const uint32_t overlapFirst[] = { 0x1000 };
-	const uint32_t overlapSecond[] = { 0x1002 };
-	matches[0].oldAddresses = overlapFirst;
-	matches[0].oldCount = 1;
-	matches[1].oldAddresses = overlapSecond;
-	matches[1].oldCount = 1;
-	Check(BuildGameSpyPatchPlan(replacements, 2, matches, entries, alreadyPatched) == GameSpyPatchPlan_Overlap,
-		"overlapping patch entries rejected");
-
-	matches[0].oldCount = 0;
-	matches[1].oldCount = 0;
-	Check(BuildGameSpyPatchPlan(replacements, 2, matches, entries, alreadyPatched) == GameSpyPatchPlan_MissingRequired,
-		"required pattern missing is rejected");
-}
-
 static void TestGameDirectorySearch()
 {
 	const char* text =
@@ -1066,7 +830,6 @@ static void TestGameDirectorySearch()
 		"# tags: requires-whitelist, discord-account-linking, cross-play\n"
 		"Game=Gamma\n"
 		"[3.3.3.3]\n"
-		"[OpenSpy]\n"
 		"Game=Delta\n"
 		"Game=Gamma\n";
 
@@ -1123,30 +886,6 @@ static void TestGameDirectorySearch()
 		"grouped streaming search unions tags");
 	Check(rows[0].notes.size() == 2, "grouped streaming search merges notes");
 
-	result = GameDirectory_SearchText(text, servers, "openspy", false, rows, truncated);
-	Check((result == GameList_Loaded) && (rows.size() == 2),
-		"directory streaming search finds OpenSpy");
-	Check((rows[0].projects.size() == 1) && (rows[0].projects[0] == L"OpenSpy"),
-		"directory OpenSpy rows carry the project name");
-	Check(rows[0].ips.empty() && rows[1].ips.empty(),
-		"directory OpenSpy rows do not invent an IP");
-
-	result = GameDirectory_SearchText(text, servers, "delta", false, rows, truncated);
-	Check((result == GameList_Loaded) && (rows.size() == 1) &&
-		(rows[0].game == L"Delta"), "directory OpenSpy-only game is searchable");
-	Check((rows[0].projects.size() == 1) && rows[0].ips.empty(),
-		"directory OpenSpy-only game has no IP");
-
-	result = GameDirectory_SearchText(text, servers, "gamma", true, rows, truncated);
-	Check((result == GameList_Loaded) && (rows.size() == 1),
-		"grouped OpenSpy search merges with a DNS project");
-	Check((rows[0].projects.size() == 2) && (rows[0].projects[0] == L"Project Green"),
-		"grouped OpenSpy search keeps the DNS project");
-	Check(rows[0].projects[1] == L"OpenSpy",
-		"grouped OpenSpy search adds the OpenSpy project");
-	Check((rows[0].ips.size() == 1) && (rows[0].ips[0] == "2.2.2.2"),
-		"grouped OpenSpy search keeps only the DNS IP");
-
 	result = GameDirectory_SearchText(text, servers, "missing", false, rows, truncated);
 	Check((result == GameList_Loaded) && rows.empty(),
 		"directory streaming search returns no matches");
@@ -1166,9 +905,6 @@ int main()
 	TestDnsVersionComment();
 	TestMerge();
 	TestLanguage();
-	TestAobScan();
-	TestOpenSpySupportedTitles();
-	TestPatchPlan();
 
 	if (g_Failures != 0)
 	{

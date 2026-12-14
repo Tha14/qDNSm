@@ -15,7 +15,6 @@
 #include "Core/AutoUpdate.hpp"
 
 #include "Core/NetUpdate.hpp" // StopNetUpdate
-#include "Core/OpenSpyPatch.hpp" // StopOpenSpyPatch
 
 // Macros defining our module informations as well as our entry/exit point
 SYS_MODULE_INFO(qDNSm, 0, 1, 1);
@@ -215,7 +214,6 @@ int module_stop(unsigned int args, void* argp)
 
        AutoUpdate_Stop();
        StopNetUpdate();
-       StopOpenSpyPatch();
 
        RemoveHooks();
 

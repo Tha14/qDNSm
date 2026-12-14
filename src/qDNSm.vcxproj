@@ -195,7 +195,6 @@ scetool.exe -0 SELF -1 TRUE -s FALSE -2 0A -3 1070000052000001 -4 01000002 -5 AP
     <ClCompile Include="Core\Renderer.cpp" />
     <ClCompile Include="Core\Menu\Base.cpp" />
     <ClCompile Include="Core\Menu\Submenus.cpp" />
-    <ClCompile Include="Core\OpenSpyPatch.cpp" />
     <ClCompile Include="Core\Helpers.cpp" />
     <ClCompile Include="Core\Hooks.cpp" />
     <ClCompile Include="Main.cpp" />
@@ -224,8 +223,6 @@ scetool.exe -0 SELF -1 TRUE -s FALSE -2 0A -3 1070000052000001 -4 01000002 -5 AP
     <ClInclude Include="Core\LanguageIds.generated.hpp" />
     <ClInclude Include="Core\LanguageStorage.hpp" />
     <ClInclude Include="Core\LanguageSystem.hpp" />
-    <ClInclude Include="Core\OpenSpyPatch.hpp" />
-    <ClInclude Include="OpenSpy\OpenSpyProtocol.hpp" />
     <ClInclude Include="Core\Version.hpp" />
     <ClInclude Include="Core\Network.hpp" />
     <ClInclude Include="Core\NetUpdate.hpp" />

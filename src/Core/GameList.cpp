@@ -306,14 +306,9 @@ static void ParseGameMetadata(const char* line, size_t length, GameListSection& 
 		AppendGameNote(section.note, value, valueLength);
 }
 
-static bool IsOpenSpyKey(const char* text, size_t length)
-{
-	return RangeEquals(text, length, kOpenSpyGameListKey);
-}
-
 static bool IsValidSectionKey(const char* text, size_t length)
 {
-	return IsValidIpv4(text, length) || IsOpenSpyKey(text, length);
+	return IsValidIpv4(text, length);
 }
 
 static bool HasSection(const std::vector<GameListSection>& sections, const std::string& key)
@@ -867,8 +862,6 @@ bool ValidateGameListText(const char* data, size_t size)
 	bool sawSection = false;
 	size_t games = 0;
 	size_t aliases = 0;
-	const char* currentKey = nullptr;
-	size_t currentKeyLength = 0;
 
 	size_t cursor = 0;
 
@@ -899,12 +892,8 @@ bool ValidateGameListText(const char* data, size_t size)
 		{
 			if (inSection)
 			{
-				if ((games == 0) ||
-					(RangeEquals(currentKey, currentKeyLength, kOpenSpyGameListKey) &&
-						(aliases != 0)))
-				{
+				if (games == 0)
 					return false;
-				}
 			}
 
 			if (line[lineLength - 1] != ']')
@@ -926,8 +915,6 @@ bool ValidateGameListText(const char* data, size_t size)
 
 			sectionCount++;
 
-			currentKey = section;
-			currentKeyLength = sectionLength;
 			inSection = true;
 			aliasSeen = false;
 			sawSection = true;
@@ -1018,12 +1005,8 @@ bool ValidateGameListText(const char* data, size_t size)
 	if (!inSection)
 		return false;
 
-	if ((games == 0) ||
-		(RangeEquals(currentKey, currentKeyLength, kOpenSpyGameListKey) &&
-			(aliases != 0)))
-	{
+	if (games == 0)
 		return false;
-	}
 
 	return sawSection;
 }
@@ -1036,9 +1019,6 @@ bool ValidateGameList(const std::vector<GameListSection>& sections)
 	for (size_t i = 0; i < sections.size(); i++)
 	{
 		if (sections[i].games.empty())
-			return false;
-
-		if ((sections[i].key == kOpenSpyGameListKey) && !sections[i].aliases.empty())
 			return false;
 	}
 

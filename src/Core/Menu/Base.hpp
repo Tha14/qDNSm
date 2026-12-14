@@ -23,7 +23,7 @@ public:
    bool IsFullyOpen() const;
    bool IsMoving();
    void SetMovingState(bool state);
-   void SetBusyState(bool busy, bool reconnecting, bool patching = false);
+   void SetBusyState(bool busy, bool reconnecting);
    bool IsInputLocked() const;
    void ForceClose();
    void OnUpdate();
@@ -197,7 +197,6 @@ private:
    bool m_StateOpened{};
    bool m_InputLocked{};
    bool m_BusyReconnecting{};
-   bool m_BusyPatching{};
 
    Function m_OnMain{};
    Function m_MainMenu{};

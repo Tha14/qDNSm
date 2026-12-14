@@ -20,10 +20,7 @@ g++ -std=c++11 -Wall -Wextra -DQDNSM_HOST_TEST \
     "$CORE/LanguageCatalog.cpp" \
     "$CORE/LanguageCodec.cpp" \
     "$CORE/LanguageCompression.cpp" \
-    "$CORE/LanguageTable.generated.cpp" \
-    "$CORE/../OpenSpy/OpenSpyPatchPlan.cpp" \
-    "$CORE/../OpenSpy/OpenSpySupportedTitles.cpp" \
-    "$CORE/../Memory/AobScan.cpp"
+    "$CORE/LanguageTable.generated.cpp"
 
 echo
 "$OUT/test"

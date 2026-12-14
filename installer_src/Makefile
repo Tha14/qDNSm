@@ -60,7 +60,6 @@ PKGFILES	:=	$(CURDIR)/../packaging/pkgfiles
 ICON0		:=	$(CURDIR)/../packaging/assets/ICON0.PNG
 PAYLOAD		:=	$(CURDIR)/../bin/Release-PS3/qDNSm.sprx
 NETLIB		:=	$(CURDIR)/../bin/Release-PS3/qDNSmNetLib.sprx
-OPENSPY		:=	$(CURDIR)/../bin/Release-PS3/qDNSmOpenSpy.sprx
 GAMES		:=	$(CURDIR)/../data/qDNSm-server-games.ini
 LANGDIR		:=	$(INSTALLER_DIR)/../data/lang
 LANG_FILES	:=	$(filter-out $(LANGDIR)/en.ini,$(wildcard $(LANGDIR)/*.ini))
@@ -130,12 +129,13 @@ $(BUILD):
 # sub-make, and asking the outer Makefile for $(OUTPUT).elf directly skips it
 # and fails the link with "undefined reference to `.main`".
 pkg: $(BUILD)
+	@rm -rf $(BUILDDIR)/pkg
+	@rm -f $(OUTPUT).pkg $(basename $(OUTPUT)).gnpdrm.pkg
 	@rm -rf $(PKGFILES)/USRDIR/qDNSm_modules
 	@mkdir -p $(PKGFILES)/USRDIR/qDNSm_modules
 	@rm -f $(PKGFILES)/USRDIR/qDNSmNetLib.sprx $(PKGFILES)/USRDIR/qDNSmOpenSpy.sprx
 	@cp $(PAYLOAD) $(PKGFILES)/USRDIR/qDNSm.sprx
 	@cp $(NETLIB) $(PKGFILES)/USRDIR/qDNSm_modules/qDNSmNetLib.sprx
-	@cp $(OPENSPY) $(PKGFILES)/USRDIR/qDNSm_modules/qDNSmOpenSpy.sprx
 	@cp $(GAMES) $(PKGFILES)/USRDIR/qDNSm-server-games.ini
 	@mkdir -p $(PKGFILES)/USRDIR/qDNSm_lang
 	@rm -f $(PKGFILES)/USRDIR/qDNSm_lang/*.ini
@@ -151,7 +151,7 @@ pkg: $(BUILD)
 
 # ppu_rules only makes the package depend on the SELF, so a payload rebuild
 # leaves the old package in place. Depend on the payloads directly.
-$(OUTPUT).pkg: $(PAYLOAD) $(NETLIB) $(OPENSPY) $(GAMES) $(LANG_FILES)
+$(OUTPUT).pkg: $(PAYLOAD) $(NETLIB) $(GAMES) $(LANG_FILES)
 
 # Wrap the ELF in a SELF. PSL1GHT's base_rules provide this; it is stated here so
 # the dependency is visible rather than inherited.

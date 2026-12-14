@@ -156,8 +156,8 @@ def parse_game_file(path: Path) -> dict:
                 raise ValidationError(f"{path}:{line_number}: malformed section header")
 
             section_key = trim(line[1:-1])
-            if section_key != "OpenSpy" and not valid_ipv4(section_key):
-                raise ValidationError(f"{path}:{line_number}: section key is not an IPv4 address or OpenSpy")
+            if not valid_ipv4(section_key):
+                raise ValidationError(f"{path}:{line_number}: section key is not an IPv4 address")
 
             if section_key in by_key:
                 raise ValidationError(f"{path}:{line_number}: duplicate section [{section_key}]")
@@ -250,9 +250,6 @@ def parse_game_file(path: Path) -> dict:
 
 
 def finish_game_section(path: Path, section: dict) -> None:
-    if section["key"] == "OpenSpy" and section["aliases"]:
-        raise ValidationError(f'{path}:{section["line"]}: OpenSpy section accepts only Game= lines')
-
     if not section["games"]:
         if section["aliases"]:
             raise ValidationError(f'{path}:{section["line"]}: section has Aliases= but no Game=')
@@ -451,8 +448,6 @@ def main() -> int:
 
     dns_ips = {entry["primary"] for entry in dns["entries"]}
     for section in game["sections"]:
-        if section["key"] == "OpenSpy":
-            continue
         if section["key"] not in dns_ips:
             print(f"WARNING: game section [{section['key']}] is not in {dns_path}", file=sys.stderr)
 

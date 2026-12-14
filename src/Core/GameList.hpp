@@ -5,8 +5,6 @@
 #include <string>
 #include <vector>
 
-static const char kOpenSpyGameListKey[] = "OpenSpy";
-
 enum GameTag : uint32_t
 {
 	GameTag_None = 0,
@@ -56,7 +54,7 @@ bool ParseGameListSection(const char* data, size_t size, const std::string& key,
 bool ParseGameListSectionNames(const char* data, size_t size, const std::string& key,
 	std::vector<std::wstring>& games, std::vector<std::wstring>& aliases, bool& found);
 
-/* Repository-level validation: non-empty, no alias-only sections, no OpenSpy aliases. */
+/* Repository-level validation: non-empty, no alias-only sections. */
 bool ValidateGameList(const std::vector<GameListSection>& sections);
 
 /* Parses and validates without building the catalogue; used by the update module. */

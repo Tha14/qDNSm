@@ -8,7 +8,6 @@ rem  Takes the binaries already on disk and puts them in a PKG:
 rem
 rem    bin\Release-PS3\qDNSm.sprx            ->  USRDIR/qDNSm.sprx
 rem    bin\Release-PS3\qDNSmNetLib.sprx      ->  USRDIR/qDNSm_modules/qDNSmNetLib.sprx
-rem    bin\Release-PS3\qDNSmOpenSpy.sprx     ->  USRDIR/qDNSm_modules/qDNSmOpenSpy.sprx
 rem    data\qDNSm-server-games.ini           ->  USRDIR/qDNSm-server-games.ini
 rem    data\lang\*.ini                       ->  USRDIR/qDNSm_lang/*.ini
 rem    bin\Release-PS3\installer\EBOOT.BIN    ->  USRDIR/EBOOT.BIN
@@ -29,7 +28,6 @@ if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
 
 set "SPRX=%ROOT%\bin\Release-PS3\qDNSm.sprx"
 set "NETLIB=%ROOT%\bin\Release-PS3\qDNSmNetLib.sprx"
-set "OPENSPY=%ROOT%\bin\Release-PS3\qDNSmOpenSpy.sprx"
 set "GAMES=%ROOT%\data\qDNSm-server-games.ini"
 set "LANGDIR=%ROOT%\data\lang"
 set "EBOOT=%ROOT%\bin\Release-PS3\installer\EBOOT.BIN"
@@ -53,7 +51,6 @@ where python >nul 2>&1 || (
 )
 if not exist "%SPRX%"   ( echo ERROR: missing %SPRX% & echo        Build the plugin first.   & goto :fail )
 if not exist "%NETLIB%" ( echo ERROR: missing %NETLIB% & echo        Build the network module first. & goto :fail )
-if not exist "%OPENSPY%" ( echo ERROR: missing %OPENSPY% & echo        Build the OpenSpy module first. & goto :fail )
 if not exist "%GAMES%"  ( echo ERROR: missing %GAMES% & goto :fail )
 if not exist "%LANGDIR%" ( echo ERROR: missing %LANGDIR% & goto :fail )
 if not exist "%EBOOT%"  ( echo ERROR: missing %EBOOT% & echo        Build the installer EBOOT first. & goto :fail )
@@ -77,8 +74,6 @@ echo   qDNSm.sprx     !SPRX:~%ROOT%!
 for %%A in ("%SPRX%") do echo                   %%~zA bytes
 echo   qDNSmNetLib.sprx !NETLIB:~%ROOT%!
 for %%A in ("%NETLIB%") do echo                   %%~zA bytes
-echo   qDNSmOpenSpy.sprx !OPENSPY:~%ROOT%!
-for %%A in ("%OPENSPY%") do echo                   %%~zA bytes
 echo   games list     !GAMES:~%ROOT%!
 for %%A in ("%GAMES%") do echo                   %%~zA bytes
 echo   language dir   !LANGDIR:~%ROOT%!
@@ -93,7 +88,6 @@ mkdir "%STAGE%\USRDIR" >nul 2>&1
 mkdir "%STAGE%\USRDIR\qDNSm_modules" >nul 2>&1
 copy /y "%SPRX%"  "%STAGE%\USRDIR\qDNSm.sprx" >nul || goto :copyfail
 copy /y "%NETLIB%" "%STAGE%\USRDIR\qDNSm_modules\qDNSmNetLib.sprx" >nul || goto :copyfail
-copy /y "%OPENSPY%" "%STAGE%\USRDIR\qDNSm_modules\qDNSmOpenSpy.sprx" >nul || goto :copyfail
 copy /y "%GAMES%" "%STAGE%\USRDIR\qDNSm-server-games.ini" >nul || goto :copyfail
 mkdir "%STAGE%\USRDIR\qDNSm_lang" >nul 2>&1
 set "COPYFAIL="

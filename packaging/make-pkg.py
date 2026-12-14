@@ -43,7 +43,6 @@ By default the current build outputs are copied into the staging tree first:
 
     bin/Release-PS3/qDNSm.sprx              -> <staging-dir>/USRDIR/qDNSm.sprx
     bin/Release-PS3/qDNSmNetLib.sprx        -> <staging-dir>/USRDIR/qDNSm_modules/qDNSmNetLib.sprx
-    bin/Release-PS3/qDNSmOpenSpy.sprx       -> <staging-dir>/USRDIR/qDNSm_modules/qDNSmOpenSpy.sprx
     data/qDNSm-server-games.ini             -> <staging-dir>/USRDIR/qDNSm-server-games.ini
     data/lang/*.ini (except en.ini)         -> <staging-dir>/USRDIR/qDNSm_lang/*.ini
     bin/Release-PS3/installer/EBOOT.BIN     -> <staging-dir>/USRDIR/EBOOT.BIN
@@ -119,7 +118,6 @@ def _stage_compiled(staging_dir):
     usrdir = os.path.join(staging_dir, 'USRDIR')
     sprx = os.path.join(BUILD_DIR, 'qDNSm.sprx')
     netlib = os.path.join(BUILD_DIR, 'qDNSmNetLib.sprx')
-    openspy = os.path.join(BUILD_DIR, 'qDNSmOpenSpy.sprx')
     games = os.path.join(ROOT, 'data', 'qDNSm-server-games.ini')
     modulesdst = os.path.join(usrdir, 'qDNSm_modules')
     langdir = os.path.join(ROOT, 'data', 'lang')
@@ -135,7 +133,6 @@ def _stage_compiled(staging_dir):
     sources = [
         (sprx, os.path.join(usrdir, 'qDNSm.sprx')),
         (netlib, os.path.join(modulesdst, 'qDNSmNetLib.sprx')),
-        (openspy, os.path.join(modulesdst, 'qDNSmOpenSpy.sprx')),
         (games, os.path.join(usrdir, 'qDNSm-server-games.ini')),
         (eboot, os.path.join(usrdir, 'EBOOT.BIN')),
     ]

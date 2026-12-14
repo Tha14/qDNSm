@@ -23,7 +23,6 @@ Works on **CFW** and **PS3HEN**, on CEX, PEX, D-PEX and DEX-mode consoles.
 - [Using it](#using-it)
   - [Automatic DNS switching (default, recommended)](#automatic-dns-switching-default-recommended)
   - [Manual Internet Connection toggling (fallback)](#manual-internet-connection-toggling-fallback)
-  - [OpenSpy patching](#openspy-patching)
   - [Updating DNS servers and supported games lists](#updating-dns-servers-and-supported-games-lists)
 - [Building from source](#building-from-source)
 - [LLM disclosure](#llm-disclosure)
@@ -49,7 +48,7 @@ Works on **CFW** and **PS3HEN**, on CEX, PEX, D-PEX and DEX-mode consoles.
 package, launch **qDNSm installer** from the XMB, and it will:
 
 - copy `qDNSm.sprx` to `/dev_hdd0/plugins/`
-- copy `qDNSmNetLib.sprx` and `qDNSmOpenSpy.sprx` to `/dev_hdd0/plugins/qDNSm_modules/`
+- copy `qDNSmNetLib.sprx` to `/dev_hdd0/plugins/qDNSm_modules/`
 - copy the language catalogs to `/dev_hdd0/plugins/qDNSm_lang/`
 - add `qDNSm.sprx` to the **top** of `/dev_hdd0/boot_plugins.txt`, ahead of webMAN MOD
 - offer to uninstall later, which removes them again
@@ -60,7 +59,7 @@ run you can delete the installer itself — nothing else depends on it.
 
 ### Manually
 
-qDNSm is loaded as a boot plugin. Take `qDNSm.sprx`, the `qDNSm_modules` folder (with `qDNSmNetLib.sprx` and `qDNSmOpenSpy.sprx`) and the `qDNSm_lang` folder from the [releases page](https://github.com/Tha14/qDNSm/releases) and put them in
+qDNSm is loaded as a boot plugin. Take `qDNSm.sprx`, the `qDNSm_modules` folder (with `qDNSmNetLib.sprx`) and the `qDNSm_lang` folder from the [releases page](https://github.com/Tha14/qDNSm/releases) and put them in
 `/dev_hdd0/plugins/`, then point `/dev_hdd0/boot_plugins.txt` at `qDNSm.sprx`:
 
 ```
@@ -83,7 +82,7 @@ qDNSm is loaded as a boot plugin. Take `qDNSm.sprx`, the `qDNSm_modules` folder 
 > It is highly suggested that you use webMAN MOD lite sintead of full unless you
 > need the additional features otherwise you risk tunning out of memory.
 
-**Do not add `qDNSmNetLib.sprx` or `qDNSmOpenSpy.sprx` to `boot_plugins.txt`.** They are not boot plugins and must never be loaded at boot; they live in `qDNSm_modules/` beside `qDNSm.sprx` and are loaded on demand. The network module updates the DNS/game lists and the OpenSpy module applies the runtime patch. The files in `qDNSm_lang/` are on-demand language catalogs, not plugins.
+**Do not add `qDNSmNetLib.sprx` to `boot_plugins.txt`.** It is not a boot plugin and must never be loaded at boot; it lives in `qDNSm_modules/` beside `qDNSm.sprx` and is loaded on demand. The network module updates the DNS/game lists. The files in `qDNSm_lang/` are on-demand language catalogs, not plugins.
 
 English is built into `qDNSm.sprx`. If a selected language file is missing or invalid, qDNSm uses English while keeping the selected language in `qDNSm.ini`; install the catalog later and the choice takes effect on the next load.
 
@@ -115,8 +114,7 @@ The menu lists every server in your config. Selecting one applies it and, with
 - **Triangle** — delete the highlighted server
 - **Circle** — back
 - **Add new DNS server** — add your own name and its primary IP address
-- **OpenSpy patch** — replace GameSpy with OpenSpy in a supported running game
-- **Instructions** — step-by-step guides for the OpenSpy patch and manual Internet Connection toggling
+- **Instructions** — step-by-step guide for manual Internet Connection toggling
 
 Under **qDNSm options**:
 
@@ -133,7 +131,6 @@ Under **qDNSm options**:
 
 Under **Instructions**:
 
-- **OpenSpy patch** — the full step-by-step patch guide
 - **How to use manually** — the manual Internet Connection toggle steps
 
 ### Automatic DNS switching (default, recommended)
@@ -162,26 +159,6 @@ How to use manually**.
 5. Press X on **Internet Connection** again.
 6. Select **Enable**.
 7. You're now using the DNS server you picked.
-
-### OpenSpy patching
-
-**OpenSpy patch** rewrites the GameSpy service addresses and key in a supported
-game that is already running, so the game can use OpenSpy instead. The same steps
-are in **Instructions → OpenSpy patch**.
-
-1. Sign out of PSN first.
-2. Start a supported game and wait for its title screen or menu.
-3. Open the XMB, then open qDNSm.
-4. Wait for the XMB icons in the background to finish loading.
-5. The yellow HDD LED on the front of the console should stop blinking.
-6. When the icons are loaded and the HDD is idle, select **OpenSpy patch**.
-7. Wait for the confirmation notification.
-8. Exit the XMB and go online in the game and PSN.
-
-The option reports when no game is running, when the game is not supported, or
-when the patch fails. The **Show supported games** panel and the **Game
-Directory** show the titles known to the patch; search for `OpenSpy` in the
-directory to list them.
 
 ### Updating DNS servers and supported games lists
 
@@ -229,7 +206,6 @@ Output lands in:
 bin/Release-PS3/qDNSm.prx           raw linked module, not deployed
 bin/Release-PS3/qDNSm.sprx          signed — this is what you install
 bin/Release-PS3/qDNSmNetLib.sprx    signed on-demand update helper
-bin/Release-PS3/qDNSmOpenSpy.sprx   signed on-demand OpenSpy helper
 ```
 
 Signing happens automatically in the post-build step. See
@@ -246,7 +222,7 @@ docker run --rm -v "$PWD:/work" ps3dev/ps3dev:submodules bash -lc \
   'export PSL1GHT=/usr/local/ps3dev PS3DEV=/usr/local/ps3dev && cd /work/installer_src && make pkg'
 ```
 
-Build the plugin and both helper modules first — the packaging step copies their
+Build the plugin and the helper module first — the packaging step copies their
 SPRX files in, so a stale module will be packaged with no warning.
 
 To **repackage** after building either binary, without rebuilding anything:
@@ -255,10 +231,10 @@ To **repackage** after building either binary, without rebuilding anything:
 package-installer.bat
 ```
 
-That takes `bin\Release-PS3\qDNSm.sprx`, `bin\Release-PS3\qDNSmNetLib.sprx`,
-`bin\Release-PS3\qDNSmOpenSpy.sprx` and `bin\Release-PS3\installer\EBOOT.BIN` as
-they are and puts them in `bin\Release-PS3\qDNSm-Installer.pkg`, with the two
-modules under `USRDIR/qDNSm_modules/`. It needs Python 3 and nothing else.
+That takes `bin\Release-PS3\qDNSm.sprx`, `bin\Release-PS3\qDNSmNetLib.sprx` and
+`bin\Release-PS3\installer\EBOOT.BIN` as they are and puts them in
+`bin\Release-PS3\qDNSm-Installer.pkg`, with the module under
+`USRDIR/qDNSm_modules/`. It needs Python 3 and nothing else.
 
 On Linux, `packaging/make-pkg.py` does the same repackaging and stages the
 current binaries into the staging tree by default:
@@ -296,8 +272,6 @@ Other components — `PSL1GHT`, `scetool` and `securetool` (restored separately,
 Building) and `vendor/sysutil` — come from the Sony PS3 SDK.
 
 qDNSm itself: © 2026 Tha_14.
-
-Morinkashi™ for the idea of incorporating the OpenSpy runtime patcher.
 
 Initial translations were produced with [DeepL](https://www.deepl.com/).
 

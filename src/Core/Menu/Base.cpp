@@ -79,7 +79,6 @@ void Menu::ForceClose()
    m_OpacityText = 0.0f;
    m_InputLocked = false;
    m_BusyReconnecting = false;
-   m_BusyPatching = false;
    m_SubmenuDelay = nullptr;
    m_DescriptionText.clear();
 }
@@ -94,11 +93,10 @@ void Menu::SetMovingState(bool state)
     stateMoving = state;
 }
 
-void Menu::SetBusyState(bool busy, bool reconnecting, bool patching)
+void Menu::SetBusyState(bool busy, bool reconnecting)
 {
     m_InputLocked = busy;
     m_BusyReconnecting = reconnecting;
-    m_BusyPatching = patching;
 }
 
 bool Menu::IsInputLocked() const
@@ -1002,8 +1000,6 @@ void Menu::DrawBusyOverlay()
 
     if (m_BusyReconnecting)
         phase = TEXT_BUSY_RECONNECTING;
-    else if (m_BusyPatching)
-        phase = TEXT_BUSY_OPENSPY_PATCH;
 
     g_Renderer.TextOnTop(
         T(phase),

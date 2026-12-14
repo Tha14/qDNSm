@@ -10,7 +10,6 @@ class GameListPanel
 {
 public:
 	void SetHoveredIndex(int index);
-	void SetOpenSpyHovered();
 	void OnFrame(bool menuOpen, bool mainMenu);
 	void Draw();
 	void Reset();
@@ -36,7 +35,6 @@ private:
 	void UpdateScroll();
 	void HandleManualScroll();
 	void HandleSelect();
-	void UpdateVisibleRows();
 	void DrawFrame(float x, float y, float width, float height, float fade);
 	void DrawText(const std::wstring& text, float x, float y, float size,
 		const paf::vec4& color, int horizontalAlign);
@@ -44,7 +42,6 @@ private:
 
 	int m_Index = -1;
 	PanelState m_State = Panel_NoServer;
-	bool m_OpenSpy = false;
 
 	std::string m_Key;
 	std::wstring m_Name;
